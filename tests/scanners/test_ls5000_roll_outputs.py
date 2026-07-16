@@ -90,9 +90,7 @@ def test_promotes_triplet_without_overwrite_and_binds_receipt(tmp_path: Path) ->
     assert receipt["roll_slot"] == 7
     assert receipt["capture_summary"] == {
         "boundary_offset_rows": -3,
-        "manual_review_approval": finalization.manifest["frame_evidence"][
-            "manual_review_approval"
-        ],
+        "manual_review_approval": finalization.manifest["frame_evidence"]["manual_review_approval"],
         "quality_control": finalization.manifest["quality_control"],
         "roll_identity": finalization.manifest["frame_evidence"]["roll_identity"],
     }

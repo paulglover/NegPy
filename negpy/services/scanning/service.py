@@ -121,9 +121,7 @@ class ScannerService:
                 slot=slot,
             )
             if basename in seen_basenames:
-                raise ValueError(
-                    "filename pattern repeated a basename while resolving an output collision"
-                )
+                raise ValueError("filename pattern repeated a basename while resolving an output collision")
             seen_basenames.add(basename)
             rgb_path = os.path.join(output_folder, basename)
             if output_format.upper() == "DNG":

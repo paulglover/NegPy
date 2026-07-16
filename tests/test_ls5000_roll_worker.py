@@ -243,11 +243,7 @@ class _Adapter:
                 )
         receipt = {
             "error": error,
-            "recovery_required": (
-                "power-cycle scanner before another attempt"
-                if outcome is CaptureOutcome.RECOVERY_REQUIRED
-                else "none"
-            ),
+            "recovery_required": ("power-cycle scanner before another attempt" if outcome is CaptureOutcome.RECOVERY_REQUIRED else "none"),
             "session_id": session_id,
             "status": "complete" if outcome is CaptureOutcome.COMPLETE else "failed",
         }
@@ -550,9 +546,7 @@ def test_reload_thumbnail_failure_is_typed_and_never_terminal(
         roll_worker_module.RollThumbnailReloadFailure(
             slot_id=2,
             boundary_offset_rows=-17,
-            message=(
-                "Could not reload thumbnail: offset is outside the decoded frame"
-            ),
+            message=("Could not reload thumbnail: offset is outside the decoded frame"),
         )
     ]
     assert terminal_errors == []
@@ -582,9 +576,7 @@ def test_inferred_transport_origin_requires_exact_operator_approval_before_batch
     )
 
     assert adapter.batch_requests == []
-    assert errors[-1].message == (
-        "slot 2 uses an inferred transport origin; approve its current thumbnail before scanning"
-    )
+    assert errors[-1].message == ("slot 2 uses an inferred transport origin; approve its current thumbnail before scanning")
 
     approval = _manual_approval(fingerprint, slot=2)
     worker.scan_selected(
@@ -691,9 +683,7 @@ def test_color_scan_carries_each_boundary_offset_through_finalize_and_promote(
     assert [item.percent for item in progress] == [None, 100, None, 100]
     receipts = list((tmp_path / "scans").glob("negpy-ls5000-batch-*.json"))
     assert len(receipts) == 1
-    assert json.loads(receipts[0].read_text(encoding="utf-8"))["session_id"] == (
-        attempts[0].batch_session_id
-    )
+    assert json.loads(receipts[0].read_text(encoding="utf-8"))["session_id"] == (attempts[0].batch_session_id)
     assert errors == []
 
 
@@ -1015,10 +1005,7 @@ def test_post_launch_batch_error_keeps_partial_paths_and_recovery_state(
     ]
     assert len(errors) == 1
     assert errors[0].recovery_required is True
-    assert errors[0].message == (
-        "Full-quality roll scan failed: USB endpoint stalled after the child "
-        "safely released"
-    )
+    assert errors[0].message == ("Full-quality roll scan failed: USB endpoint stalled after the child safely released")
     receipts = list((tmp_path / "scans").glob("negpy-ls5000-batch-*.json"))
     assert len(receipts) == 1
     assert json.loads(receipts[0].read_text(encoding="utf-8"))["status"] == "failed"

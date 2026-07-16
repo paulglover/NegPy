@@ -78,13 +78,8 @@ class RollPreviewRequest:
             raise ValueError("attempts_root is required")
         if not str(self.device_id).strip():
             raise ValueError("device_id is required")
-        if (
-            type(self.adapter_frame_capacity) is not int
-            or self.adapter_frame_capacity != SA30_ADAPTER_FRAME_CAPACITY
-        ):
-            raise ValueError(
-                "whole-roll preview requires an SA-30-compatible 40-frame adapter"
-            )
+        if type(self.adapter_frame_capacity) is not int or self.adapter_frame_capacity != SA30_ADAPTER_FRAME_CAPACITY:
+            raise ValueError("whole-roll preview requires an SA-30-compatible 40-frame adapter")
 
 
 @dataclass(frozen=True)
@@ -101,13 +96,8 @@ class RollFrameChoice:
         if approval is not None:
             if not isinstance(approval, ManualFrameApproval):
                 raise TypeError("manual_review_approval has the wrong type")
-            if (
-                approval.slot != self.slot_id
-                or approval.boundary_offset_rows != self.boundary_offset_rows
-            ):
-                raise ValueError(
-                    "manual_review_approval does not match the selected slot and offset"
-                )
+            if approval.slot != self.slot_id or approval.boundary_offset_rows != self.boundary_offset_rows:
+                raise ValueError("manual_review_approval does not match the selected slot and offset")
 
 
 @dataclass(frozen=True)
@@ -125,13 +115,8 @@ class RollScanRequest:
     def __post_init__(self) -> None:
         if not self.device_id.strip():
             raise ValueError("device_id is required")
-        if (
-            type(self.adapter_frame_capacity) is not int
-            or self.adapter_frame_capacity != SA30_ADAPTER_FRAME_CAPACITY
-        ):
-            raise ValueError(
-                "whole-roll scanning requires an SA-30-compatible 40-frame adapter"
-            )
+        if type(self.adapter_frame_capacity) is not int or self.adapter_frame_capacity != SA30_ADAPTER_FRAME_CAPACITY:
+            raise ValueError("whole-roll scanning requires an SA-30-compatible 40-frame adapter")
         if not self.preview_token.strip():
             raise ValueError("preview_token is required")
         if not self.attempts_root.strip() or not self.output_folder.strip():
@@ -329,9 +314,7 @@ class LS5000RollWorker(QObject):
             result = adapter.run_attempt(CaptureRequest(mode=CaptureMode.PREVIEW))
             if result.outcome is not CaptureOutcome.COMPLETE:
                 failure = self._failure_for_result(result, "Roll preview")
-                self._recovery_required = (
-                    self._recovery_required or failure.recovery_required
-                )
+                self._recovery_required = self._recovery_required or failure.recovery_required
                 self.error.emit(failure)
                 return
             session = self._preview_builder(result)
@@ -448,16 +431,13 @@ class LS5000RollWorker(QObject):
         for frame in request.frames:
             slot = session.slots[frame.slot_id - 1]
             origin = slot.base_origin
-            requires_approval = bool(
-                not origin.automatic or origin.manual_review
-            )
+            requires_approval = bool(not origin.automatic or origin.manual_review)
             approval = frame.manual_review_approval
             if requires_approval:
                 if approval is None:
                     self.error.emit(
                         RollWorkerFailure(
-                            f"slot {frame.slot_id} uses an inferred transport origin; "
-                            "approve its current thumbnail before scanning",
+                            f"slot {frame.slot_id} uses an inferred transport origin; approve its current thumbnail before scanning",
                             False,
                         )
                     )
@@ -469,8 +449,7 @@ class LS5000RollWorker(QObject):
                 ):
                     self.error.emit(
                         RollWorkerFailure(
-                            f"slot {frame.slot_id} manual approval is stale or belongs "
-                            "to another thumbnail; review it again",
+                            f"slot {frame.slot_id} manual approval is stale or belongs to another thumbnail; review it again",
                             False,
                         )
                     )
@@ -478,8 +457,7 @@ class LS5000RollWorker(QObject):
             if not requires_approval and approval is not None:
                 self.error.emit(
                     RollWorkerFailure(
-                        f"slot {frame.slot_id} no longer requires its manual approval; "
-                        "review the current thumbnails again",
+                        f"slot {frame.slot_id} no longer requires its manual approval; review the current thumbnails again",
                         False,
                     )
                 )
@@ -511,8 +489,7 @@ class LS5000RollWorker(QObject):
                         RollProgress(
                             index,
                             total,
-                            f"Scanning frame {index + 1} of {total} · "
-                            f"Slot {frame.slot_id:02d}",
+                            f"Scanning frame {index + 1} of {total} · Slot {frame.slot_id:02d}",
                             slot_id=frame.slot_id,
                         )
                     )
@@ -529,8 +506,7 @@ class LS5000RollWorker(QObject):
                         RollProgress(
                             index + 1,
                             total,
-                            f"Finished frame {index + 1} of {total} · "
-                            f"Slot {frame.slot_id:02d}",
+                            f"Finished frame {index + 1} of {total} · Slot {frame.slot_id:02d}",
                             slot_id=frame.slot_id,
                             percent=100,
                         )
@@ -570,12 +546,7 @@ class LS5000RollWorker(QObject):
             self.error.emit(
                 RollWorkerFailure(
                     "Full-quality roll scan failed: "
-                    f"{error}"
-                    + (
-                        f"; could not preserve batch receipt: {receipt_error}"
-                        if receipt_error is not None
-                        else ""
-                    ),
+                    f"{error}" + (f"; could not preserve batch receipt: {receipt_error}" if receipt_error is not None else ""),
                     error.recovery_required,
                 )
             )
@@ -624,8 +595,7 @@ class LS5000RollWorker(QObject):
                 RollProgress(
                     index,
                     total,
-                    f"Scanning frame {index + 1} of {total} · "
-                    f"Slot {frame.slot_id:02d}",
+                    f"Scanning frame {index + 1} of {total} · Slot {frame.slot_id:02d}",
                     slot_id=frame.slot_id,
                 )
             )
@@ -636,10 +606,7 @@ class LS5000RollWorker(QObject):
             if index >= total:
                 raise RuntimeError("batch worker produced an unexpected extra frame")
             frame = frames[index]
-            if (
-                result.request.selected_slot != frame.slot_id
-                or result.request.boundary_offset_rows != frame.boundary_offset_rows
-            ):
+            if result.request.selected_slot != frame.slot_id or result.request.boundary_offset_rows != frame.boundary_offset_rows:
                 raise RuntimeError("batch worker frame order changed before finalization")
             if result.batch_session_id is None:
                 raise RuntimeError("batch worker result has no session identity")
@@ -673,8 +640,7 @@ class LS5000RollWorker(QObject):
                 RollProgress(
                     index + 1,
                     total,
-                    f"Finished frame {index + 1} of {total} · "
-                    f"Slot {frame.slot_id:02d}",
+                    f"Finished frame {index + 1} of {total} · Slot {frame.slot_id:02d}",
                     slot_id=frame.slot_id,
                     percent=100,
                 )
@@ -790,8 +756,7 @@ class LS5000RollWorker(QObject):
                 RollProgress(
                     progress_index,
                     progress_total,
-                    f"Scanning frame {progress_index + 1} of {progress_total} · "
-                    f"Slot {frame.slot_id:02d} · {percent}%",
+                    f"Scanning frame {progress_index + 1} of {progress_total} · Slot {frame.slot_id:02d} · {percent}%",
                     slot_id=frame.slot_id,
                     percent=percent,
                 )

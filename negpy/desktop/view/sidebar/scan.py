@@ -63,9 +63,7 @@ _SCANNER_STATUS_COLORS = {
 
 _ROLL_OPERATION_PREVIEW = "preview"
 _ROLL_OPERATION_SELECTED_SCAN = "selected-scan"
-_ROLL_DEFAULT_FILENAME_PATTERN = (
-    '{{ date }}_slot{{ "%02d" % slot }}_{{ "%03d" % seq }}'
-)
+_ROLL_DEFAULT_FILENAME_PATTERN = '{{ date }}_slot{{ "%02d" % slot }}_{{ "%03d" % seq }}'
 
 
 class ScanSidebar(QWidget):
@@ -210,37 +208,24 @@ class ScanSidebar(QWidget):
 
         self.preview_meter_inset_slider = QSlider(Qt.Orientation.Horizontal)
         self.preview_meter_inset_slider.setObjectName("roll_preview_meter_inset")
-        self.preview_meter_inset_slider.setAccessibleName(
-            "Metering crop percentage per edge"
-        )
+        self.preview_meter_inset_slider.setAccessibleName("Metering crop percentage per edge")
         self.preview_meter_inset_slider.setAccessibleDescription(
-            "Use Left and Right Arrow for one percent, or Page Up and Page Down "
-            "for five percent."
+            "Use Left and Right Arrow for one percent, or Page Up and Page Down for five percent."
         )
         self.preview_meter_inset_slider.setRange(0, MAX_PREVIEW_METER_INSET_PERCENT)
         self.preview_meter_inset_slider.setSingleStep(1)
         self.preview_meter_inset_slider.setPageStep(5)
-        self.preview_meter_inset_slider.setValue(
-            self._settings.preview_meter_inset_percent
-        )
+        self.preview_meter_inset_slider.setValue(self._settings.preview_meter_inset_percent)
         self.preview_meter_inset_slider.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.preview_meter_inset_slider.setMinimumHeight(40)
         self.preview_meter_inset_slider.setToolTip(meter_crop_tooltip)
 
-        self.preview_meter_inset_value_label = QLabel(
-            f"{self.preview_meter_inset_slider.value()}% per edge"
-        )
-        self.preview_meter_inset_value_label.setObjectName(
-            "roll_preview_meter_inset_value"
-        )
+        self.preview_meter_inset_value_label = QLabel(f"{self.preview_meter_inset_slider.value()}% per edge")
+        self.preview_meter_inset_value_label.setObjectName("roll_preview_meter_inset_value")
         self.preview_meter_inset_value_label.setAccessibleName("Current metering crop")
-        self.preview_meter_inset_value_label.setAlignment(
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-        )
+        self.preview_meter_inset_value_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.preview_meter_inset_value_label.setMinimumWidth(
-            self.preview_meter_inset_value_label.fontMetrics().horizontalAdvance(
-                f"{MAX_PREVIEW_METER_INSET_PERCENT}% per edge"
-            )
+            self.preview_meter_inset_value_label.fontMetrics().horizontalAdvance(f"{MAX_PREVIEW_METER_INSET_PERCENT}% per edge")
         )
         self.preview_meter_inset_value_label.setToolTip(meter_crop_tooltip)
 
@@ -294,8 +279,7 @@ class ScanSidebar(QWidget):
         self.retry_remaining_btn.setObjectName("roll_retry_remaining")
         self.retry_remaining_btn.setAccessibleName("Select unfinished roll slots")
         self.retry_remaining_btn.setToolTip(
-            "Reselect only slots that did not finish in the last roll scan. "
-            "Review their current thumbnails before scanning again."
+            "Reselect only slots that did not finish in the last roll scan. Review their current thumbnails before scanning again."
         )
         self.retry_remaining_btn.setVisible(False)
         layout.addWidget(self.retry_remaining_btn)
@@ -378,8 +362,8 @@ class ScanSidebar(QWidget):
 
         self.pattern_edit = QLineEdit()
         self.pattern_edit.setToolTip(
-            'Jinja2 template. Variables: {{ date }}, {{ seq }}, and {{ slot }} for roll scans.\n'
-            'The default roll name includes its physical slot automatically.'
+            "Jinja2 template. Variables: {{ date }}, {{ seq }}, and {{ slot }} for roll scans.\n"
+            "The default roll name includes its physical slot automatically."
         )
         self.form.addRow("Filename", self.pattern_edit)
 
@@ -477,17 +461,13 @@ class ScanSidebar(QWidget):
         self.registered_geometry_check.toggled.connect(self._on_registered_geometry_toggled)
         self.load_registration_btn.clicked.connect(self._on_load_registration_json)
         self.sa30_compatible_check.toggled.connect(self._on_sa30_compatible_toggled)
-        self.preview_meter_inset_slider.valueChanged.connect(
-            self._on_preview_meter_inset_changed
-        )
+        self.preview_meter_inset_slider.valueChanged.connect(self._on_preview_meter_inset_changed)
         self.preview_non_inverted_negative_check.toggled.connect(self._on_preview_polarity_changed)
         self.roll_preview_btn.clicked.connect(self._on_roll_preview)
         self.roll_stop_btn.clicked.connect(self._on_roll_stop)
         self.retry_remaining_btn.clicked.connect(self._select_roll_retry_remaining)
         self.roll_slot_selector.scan_requested.connect(self._on_roll_scan_selected)
-        self.roll_slot_selector.thumbnail_reload_requested.connect(
-            self._on_roll_thumbnail_reload_requested
-        )
+        self.roll_slot_selector.thumbnail_reload_requested.connect(self._on_roll_thumbnail_reload_requested)
 
         # Controller signals
         self.controller.scan_devices_ready.connect(self._on_devices_ready)
@@ -500,9 +480,7 @@ class ScanSidebar(QWidget):
         self.controller.ls5000_roll_preview_ready.connect(self._on_roll_preview_ready)
         self.controller.ls5000_roll_preview_invalidated.connect(self._on_roll_preview_invalidated)
         self.controller.ls5000_roll_thumbnail_ready.connect(self._on_roll_thumbnail_ready)
-        self.controller.ls5000_roll_thumbnail_error.connect(
-            self._on_roll_thumbnail_error
-        )
+        self.controller.ls5000_roll_thumbnail_error.connect(self._on_roll_thumbnail_error)
         self.controller.ls5000_roll_progress.connect(self._on_roll_progress)
         self.controller.ls5000_roll_frame_finished.connect(self._on_roll_frame_finished)
         self.controller.ls5000_roll_finished.connect(self._on_roll_finished)
@@ -560,13 +538,7 @@ class ScanSidebar(QWidget):
 
     def _on_eject(self) -> None:
         device = self._current_device()
-        if (
-            device is None
-            or self._scanning
-            or self._roll_scanning
-            or self._roll_thumbnail_reload_pending
-            or self._ejecting
-        ):
+        if device is None or self._scanning or self._roll_scanning or self._roll_thumbnail_reload_pending or self._ejecting:
             return
         self._ejecting = True
         self.device_combo.setEnabled(False)
@@ -867,8 +839,7 @@ class ScanSidebar(QWidget):
         if archival_supported:
             self.archival_split_check.setChecked(self._settings.archival_split_capture)
             self.archival_split_check.setToolTip(
-                "4× hardware-multisampled RGB plus one aligned IR plane; "
-                "the scanner's internal IR sampling is not known"
+                "4× hardware-multisampled RGB plus one aligned IR plane; the scanner's internal IR sampling is not known"
             )
         else:
             self.archival_split_check.setChecked(False)
@@ -1016,11 +987,7 @@ class ScanSidebar(QWidget):
         self._update_device_caps()
 
     def _on_roll_preview(self) -> None:
-        if (
-            self._scanning
-            or self._roll_scanning
-            or self._roll_thumbnail_reload_pending is not None
-        ):
+        if self._scanning or self._roll_scanning or self._roll_thumbnail_reload_pending is not None:
             return
         device = self._current_device()
         adapter_frame_capacity = self._effective_roll_capacity(device)
@@ -1051,12 +1018,7 @@ class ScanSidebar(QWidget):
         self._set_scanner_status("Stopping safely after the current frame…", "warning")
 
     def _on_roll_scan_selected(self, slot_ids: list[int]) -> None:
-        if (
-            self._scanning
-            or self._roll_scanning
-            or self._roll_thumbnail_reload_pending is not None
-            or not slot_ids
-        ):
+        if self._scanning or self._roll_scanning or self._roll_thumbnail_reload_pending is not None or not slot_ids:
             return
         device = self._current_device()
         adapter_frame_capacity = self._effective_roll_capacity(device)
@@ -1067,9 +1029,7 @@ class ScanSidebar(QWidget):
             self.roll_status_label.setVisible(True)
             return
         if self._roll_preview_session is None:
-            self.roll_status_label.setText(
-                "The reviewed roll evidence is unavailable. Load new roll thumbnails before scanning."
-            )
+            self.roll_status_label.setText("The reviewed roll evidence is unavailable. Load new roll thumbnails before scanning.")
             self.roll_status_label.setVisible(True)
             return
 
@@ -1099,9 +1059,7 @@ class ScanSidebar(QWidget):
                 return
 
         offsets = {slot_id: self.roll_slot_selector.model.boundary_offset_for_slot_id(slot_id) for slot_id in slot_ids}
-        approved_slots = set(
-            self.roll_slot_selector.approved_blocking_slot_ids()
-        ).intersection(slot_ids)
+        approved_slots = set(self.roll_slot_selector.approved_blocking_slot_ids()).intersection(slot_ids)
         try:
             reviewed_fingerprint = self._roll_preview_session.reviewed_fingerprint()
             approvals = {
@@ -1113,9 +1071,7 @@ class ScanSidebar(QWidget):
             }
             choices = frame_choices(slot_ids, offsets, approvals=approvals)
         except Exception as error:
-            self.roll_status_label.setText(
-                f"Could not bind reviewed thumbnails to this scan: {error}"
-            )
+            self.roll_status_label.setText(f"Could not bind reviewed thumbnails to this scan: {error}")
             self.roll_status_label.setVisible(True)
             return
         attempts_root = Path(output_folder) / ".negpy-ls5000" / "attempts"
@@ -1199,16 +1155,11 @@ class ScanSidebar(QWidget):
         if self._roll_retry_pending_slots:
             if self._roll_retry_matches_current_preview():
                 if self._roll_retry_material is not None:
-                    self.roll_slot_selector.set_scan_material(
-                        self._roll_retry_material
-                    )
+                    self.roll_slot_selector.set_scan_material(self._roll_retry_material)
                 status += " The unfinished selection is ready to restore."
             else:
                 self._clear_roll_retry_state()
-                status += (
-                    " The previous unfinished selection was cleared because "
-                    "this preview appears to be a different roll."
-                )
+                status += " The previous unfinished selection was cleared because this preview appears to be a different roll."
         self.roll_status_label.setText(status)
         self._sync_roll_retry_ui()
         self._set_roll_scanning(False)
@@ -1229,19 +1180,11 @@ class ScanSidebar(QWidget):
     ) -> None:
         """Start one identified offline reload while locking scanner controls."""
 
-        if (
-            self._scanning
-            or self._roll_scanning
-            or self._ejecting
-            or self._roll_thumbnail_reload_pending is not None
-        ):
+        if self._scanning or self._roll_scanning or self._ejecting or self._roll_thumbnail_reload_pending is not None:
             return
         self._roll_thumbnail_reload_pending = (slot_id, boundary_offset)
         self._sync_roll_thumbnail_reload_controls()
-        self.roll_status_label.setText(
-            f"Reloading slot {slot_id:02d} at Film Spacing Offset "
-            f"{boundary_offset:+d}…"
-        )
+        self.roll_status_label.setText(f"Reloading slot {slot_id:02d} at Film Spacing Offset {boundary_offset:+d}…")
         self.roll_status_label.setVisible(True)
         try:
             self.controller.reload_ls5000_roll_thumbnail(
@@ -1393,9 +1336,7 @@ class ScanSidebar(QWidget):
         """Retain unfinished physical slots from the active batch only."""
 
         self._roll_retry_pending_slots = tuple(
-            slot_id
-            for slot_id in self._roll_batch_selected_slots
-            if slot_id not in self._roll_completed_slots
+            slot_id for slot_id in self._roll_batch_selected_slots if slot_id not in self._roll_completed_slots
         )
         if self._roll_retry_pending_slots:
             self._roll_retry_fingerprint = self._roll_batch_fingerprint
@@ -1420,11 +1361,7 @@ class ScanSidebar(QWidget):
     def _roll_retry_matches_current_preview(self) -> bool:
         """Return whether the loaded preview is the physical roll being retried."""
 
-        if (
-            self._roll_preview_session is None
-            or self._roll_retry_fingerprint is None
-            or self._roll_retry_material is None
-        ):
+        if self._roll_preview_session is None or self._roll_retry_fingerprint is None or self._roll_retry_material is None:
             return False
         try:
             fresh_fingerprint = self._roll_preview_session.reviewed_fingerprint()
@@ -1445,47 +1382,31 @@ class ScanSidebar(QWidget):
             self.retry_remaining_btn.setEnabled(False)
             self.retry_remaining_btn.setText("Select remaining")
             return
-        preview_ready = (
-            self._roll_preview_token is not None
-            and self._roll_retry_matches_current_preview()
-        )
+        preview_ready = self._roll_preview_token is not None and self._roll_retry_matches_current_preview()
         self.retry_remaining_btn.setEnabled(
-            preview_ready
-            and not self._scanning
-            and not self._roll_scanning
-            and self._roll_thumbnail_reload_pending is None
+            preview_ready and not self._scanning and not self._roll_scanning and self._roll_thumbnail_reload_pending is None
         )
         if preview_ready:
             self.retry_remaining_btn.setText(f"Select remaining ({count})")
         else:
-            self.retry_remaining_btn.setText(
-                f"Reload thumbnails to select remaining ({count})"
-            )
+            self.retry_remaining_btn.setText(f"Reload thumbnails to select remaining ({count})")
 
     def _select_roll_retry_remaining(self) -> None:
         if self._roll_preview_token is None or self._roll_scanning or self._scanning:
             return
         if not self._roll_retry_matches_current_preview():
             self._clear_roll_retry_state()
-            self.roll_status_label.setText(
-                "Could not restore unfinished slots because this is not the reviewed roll."
-            )
+            self.roll_status_label.setText("Could not restore unfinished slots because this is not the reviewed roll.")
             self.roll_status_label.setVisible(True)
             return
         if self._roll_retry_material is not None:
             self.roll_slot_selector.set_scan_material(self._roll_retry_material)
         available = set(range(1, self.roll_slot_selector.model.rowCount() + 1))
-        remaining = [
-            slot_id
-            for slot_id in self._roll_retry_pending_slots
-            if slot_id in available
-        ]
+        remaining = [slot_id for slot_id in self._roll_retry_pending_slots if slot_id in available]
         if not remaining:
             return
         self.roll_slot_selector.set_selected_slot_ids(remaining)
-        self.roll_status_label.setText(
-            f"Selected {len(remaining)} unfinished slots. Review their alignment, then scan selected."
-        )
+        self.roll_status_label.setText(f"Selected {len(remaining)} unfinished slots. Review their alignment, then scan selected.")
         self.roll_status_label.setVisible(True)
         self.roll_retry_selection_restored.emit()
 
@@ -1522,27 +1443,16 @@ class ScanSidebar(QWidget):
         """Serialize an offline thumbnail job against every scanner command."""
 
         device = self._current_device()
-        blocked = (
-            self._roll_scanning
-            or self._roll_thumbnail_reload_pending is not None
-        )
+        blocked = self._roll_scanning or self._roll_thumbnail_reload_pending is not None
         controls_available = not self._scanning and not blocked
         self.device_combo.setEnabled(controls_available and bool(self._devices))
         self.refresh_btn.setEnabled(controls_available)
-        self.sa30_compatible_check.setEnabled(
-            controls_available and self._can_configure_sa30_profile(device)
-        )
-        self.roll_preview_btn.setEnabled(
-            controls_available and self._supports_ls5000_roll_workflow(device)
-        )
+        self.sa30_compatible_check.setEnabled(controls_available and self._can_configure_sa30_profile(device))
+        self.roll_preview_btn.setEnabled(controls_available and self._supports_ls5000_roll_workflow(device))
         self.roll_slot_selector.setEnabled(controls_available)
         if not self._scanning:
             self.scan_btn.setEnabled(controls_available and device is not None)
-        self.eject_btn.setEnabled(
-            controls_available
-            and not self._ejecting
-            and bool(device and device.capabilities.can_eject)
-        )
+        self.eject_btn.setEnabled(controls_available and not self._ejecting and bool(device and device.capabilities.can_eject))
         self._sync_roll_retry_ui()
 
     def _on_scan(self) -> None:
@@ -1667,7 +1577,9 @@ class ScanSidebar(QWidget):
         self._set_conventional_request_controls_enabled(not active and reload_idle, device)
         self.eject_btn.setEnabled(not active and reload_idle and not self._ejecting and bool(device and device.capabilities.can_eject))
         roll_supported = self._supports_ls5000_roll_workflow(device)
-        self.sa30_compatible_check.setEnabled(not active and reload_idle and not self._roll_scanning and self._can_configure_sa30_profile(device))
+        self.sa30_compatible_check.setEnabled(
+            not active and reload_idle and not self._roll_scanning and self._can_configure_sa30_profile(device)
+        )
         self.roll_preview_btn.setEnabled(not active and reload_idle and not self._roll_scanning and roll_supported)
         self.roll_slot_selector.setEnabled(not active and reload_idle and not self._roll_scanning)
         if active:

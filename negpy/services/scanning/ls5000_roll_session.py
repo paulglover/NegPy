@@ -239,9 +239,7 @@ class RollPreviewSession:
         return build_reviewed_roll_fingerprint(
             self.preview.rgb,
             frame_intervals=tuple(slot.boundary_rows for slot in self.slots),
-            frame_native_origins=tuple(
-                slot.base_origin.native_origin for slot in self.slots
-            ),
+            frame_native_origins=tuple(slot.base_origin.native_origin for slot in self.slots),
             source_preview_sha256=self.preview.preview_artifact.sha256,
             source_table_sha256=self.preview.table_artifact.sha256,
         )
@@ -266,9 +264,7 @@ class RollPreviewSession:
         thumbnail_digest.update(str(thumbnail.shape).encode("ascii"))
         thumbnail_digest.update(thumbnail.dtype.str.encode("ascii"))
         thumbnail_digest.update(np.ascontiguousarray(thumbnail).tobytes())
-        reasons = tuple(
-            dict.fromkeys((*slot.warnings, *slot.base_origin.review_reasons))
-        )
+        reasons = tuple(dict.fromkeys((*slot.warnings, *slot.base_origin.review_reasons)))
         if not reasons:
             reasons = ("transport-origin-manual-review",)
         return ManualFrameApproval(
@@ -562,10 +558,7 @@ def _validate_preview_result(
         or slot_capacity != SA30_ADAPTER_FRAME_CAPACITY
         or startup.get("count") != SA30_ADAPTER_FRAME_CAPACITY
     ):
-        raise RollSessionIntegrityError(
-            "preview does not contain matching live proof of an "
-            "SA-30-compatible 40-slot adapter"
-        )
+        raise RollSessionIntegrityError("preview does not contain matching live proof of an SA-30-compatible 40-slot adapter")
 
     return (
         journal,

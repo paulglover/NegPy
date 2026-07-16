@@ -160,9 +160,7 @@ def test_color_negative_scanner_import_enables_ir_repair_on_each_master():
     paths = ["/scan/frame001.tif", "/scan/frame002.tif"]
     c = _scanner_roll_import(paths, black_and_white=False)
 
-    c.request_asset_discovery.assert_called_once_with(
-        [os.path.abspath(path) for path in paths]
-    )
+    c.request_asset_discovery.assert_called_once_with([os.path.abspath(path) for path in paths])
     assert c._pending_scanned_file == os.path.abspath(paths[0])
 
     task = _hydrate_and_load(c, os.path.abspath(paths[1]), ProcessMode.BW)

@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 from negpy.infrastructure.scanners.ls5000_single_pass import worker as worker_module
+from negpy.infrastructure.scanners.ls5000_single_pass.bundle import CAPTURE_BUNDLE_COMPONENT_SHA256
 from negpy.infrastructure.scanners.ls5000_single_pass.capture_process import (
     ManualFrameApproval,
     ReviewedRollFingerprint,
@@ -123,12 +124,7 @@ def test_continuation_compiler_emits_the_pinned_89_steps_without_session_command
     )
 
     assert len(steps) == 89
-    assert [step.code for step in steps] == [
-        raw[0]
-        for raw in load_canonical_continuation_plan()["trace_equivalence"][
-            "semantic_steps"
-        ]
-    ]
+    assert [step.code for step in steps] == [raw[0] for raw in load_canonical_continuation_plan()["trace_equivalence"]["semantic_steps"]]
     sequences = [entry["seq"] for step in steps for entry in step.entries]
     assert sequences[0] == 225
     assert sequences[-1] == 606
@@ -240,9 +236,9 @@ def test_parent_ack_is_bound_to_session_frame_slot_and_fresh_nonce(
 
     assert action == "continue"
 
-    assert _meter_controller_sha256() == (
-        "c7d00c9c8796b7264a553848106a1fe075ab4a25315fbe5a05d05bc35515ca10"
-    )
+    # The live meter source must still match its pin, or a frozen app would
+    # meter with code the bundle never validated.
+    assert _meter_controller_sha256() == CAPTURE_BUNDLE_COMPONENT_SHA256["meter.py"]
 
 
 def test_batch_cli_dry_run_validates_one_session_without_single_frame_flags(
@@ -259,12 +255,8 @@ def test_batch_cli_dry_run_validates_one_session_without_single_frame_flags(
         json.dumps(
             {
                 "apply_all_boundary_offsets_before_first_frame": True,
-                "capture_plan_sha256": hashlib.sha256(
-                    plan_path.read_bytes()
-                ).hexdigest(),
-                "continuation_plan_sha256": hashlib.sha256(
-                    continuation_path.read_bytes()
-                ).hexdigest(),
+                "capture_plan_sha256": hashlib.sha256(plan_path.read_bytes()).hexdigest(),
+                "continuation_plan_sha256": hashlib.sha256(continuation_path.read_bytes()).hexdigest(),
                 "frames": [
                     {
                         "ack": "frame-017/parent-ack.json",
@@ -368,9 +360,7 @@ def test_live_batch_connect_failure_records_no_reservation_and_no_recovery(
         frames=(frame,),
         reviewed_fingerprint=_reviewed_fingerprint(),
         plan_sha256=CANONICAL_PLAN_SHA256,
-        continuation_plan_sha256=(
-            worker_module.CANONICAL_CONTINUATION_PLAN_SHA256
-        ),
+        continuation_plan_sha256=(worker_module.CANONICAL_CONTINUATION_PLAN_SHA256),
         job_sha256="c" * 64,
     )
     session_journal = root / "session-journal.json"
@@ -392,9 +382,7 @@ def test_live_batch_connect_failure_records_no_reservation_and_no_recovery(
             boundary_offset_rows=0,
             batch_job=batch,
             continuation_plan=load_canonical_continuation_plan(),
-            continuation_plan_sha256=(
-                worker_module.CANONICAL_CONTINUATION_PLAN_SHA256
-            ),
+            continuation_plan_sha256=(worker_module.CANONICAL_CONTINUATION_PLAN_SHA256),
             session_journal_path=session_journal,
         )
 
@@ -689,9 +677,7 @@ def test_fresh_batch_index_refuses_a_different_roll_before_plan_binding(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     frame_height = 20
-    intervals = tuple(
-        (slot * frame_height, (slot + 1) * frame_height) for slot in range(37)
-    )
+    intervals = tuple((slot * frame_height, (slot + 1) * frame_height) for slot in range(37))
     reviewed_frames = []
     for slot in range(37):
         rng = np.random.default_rng(20_000 + slot)
@@ -756,9 +742,7 @@ def test_fresh_batch_index_refuses_a_different_roll_before_plan_binding(
     )
     detection = SimpleNamespace(
         confidence="high",
-        intervals=tuple(
-            SimpleNamespace(start_row=start, end_row=end) for start, end in intervals
-        ),
+        intervals=tuple(SimpleNamespace(start_row=start, end_row=end) for start, end in intervals),
         boundaries=(),
         diagnostics=lambda: {},
     )
@@ -1057,9 +1041,7 @@ def test_continuation_executor_runs_all_89_steps_with_fake_usb(
     assert journal["session_reservation_retained"] is True
     assert journal["unit_released"] is False
     assert second.output.read_bytes() == b"x"
-    assert second.journal.read_text(encoding="utf-8") == (
-        json.dumps(journal, indent=2, sort_keys=True) + "\n"
-    )
+    assert second.journal.read_text(encoding="utf-8") == (json.dumps(journal, indent=2, sort_keys=True) + "\n")
 
 
 def test_live_two_frame_batch_uses_one_combined_table_and_one_release(
@@ -1323,9 +1305,7 @@ def test_live_two_frame_batch_uses_one_combined_table_and_one_release(
         poll_seconds: float = 0.1,
     ) -> str:
         del timeout_seconds, poll_seconds
-        ack_boundaries.append(
-            (frame_index, slot, len(transactions), len(ready_groups))
-        )
+        ack_boundaries.append((frame_index, slot, len(transactions), len(ready_groups)))
         if frame_index == 2:
             path.write_text(
                 json.dumps(
@@ -1420,9 +1400,7 @@ def test_live_two_frame_batch_uses_one_combined_table_and_one_release(
         boundary_offset_rows=first.boundary_offset_rows,
         batch_job=batch,
         continuation_plan=load_canonical_continuation_plan(),
-        continuation_plan_sha256=(
-            worker_module.CANONICAL_CONTINUATION_PLAN_SHA256
-        ),
+        continuation_plan_sha256=(worker_module.CANONICAL_CONTINUATION_PLAN_SHA256),
         session_journal_path=session_journal_path,
     )
 
@@ -1443,9 +1421,7 @@ def test_live_two_frame_batch_uses_one_combined_table_and_one_release(
     ]
     first_boundary = ack_boundaries[0]
     second_boundary = ack_boundaries[1]
-    continuation_transactions = (
-        second_boundary[2] - first_boundary[2]
-    )
+    continuation_transactions = second_boundary[2] - first_boundary[2]
     continuation_ready_groups = second_boundary[3] - first_boundary[3]
     assert continuation_transactions - 1 + continuation_ready_groups == 89
     assert 174 not in transactions[first_boundary[2] : second_boundary[2]]
@@ -1462,9 +1438,7 @@ def test_live_two_frame_batch_uses_one_combined_table_and_one_release(
         "selected_slots": [7, 18],
         "session_id": batch.session_id,
     }
-    assert second_receipt["continuation_plan_sha256"] == (
-        worker_module.CANONICAL_CONTINUATION_PLAN_SHA256
-    )
+    assert second_receipt["continuation_plan_sha256"] == (worker_module.CANONICAL_CONTINUATION_PLAN_SHA256)
     assert second_receipt["session_reservation_retained"] is True
     assert second_receipt["unit_released"] is False
     assert second.output.read_bytes() == b"f"

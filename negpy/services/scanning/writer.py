@@ -12,7 +12,6 @@ import numpy as np
 import tifffile
 
 from negpy.infrastructure.scanners.result import ScanResult, SplitSourceCapture
-from negpy.infrastructure.tiff_contract import LINEAR_SCANNER_RGB_EXTRATAG
 from negpy.kernel.system.logging import get_logger
 from negpy.services.scanning.quality import inspect_tiff_payload
 
@@ -76,11 +75,6 @@ def _write_temp_tiff(
         # archival provenance: without this, tifffile stamps XResolution=1
         kwargs["resolution"] = (dpi, dpi)
         kwargs["resolutionunit"] = "INCH"
-    if photometric == "rgb":
-        # Every RGB payload produced by this module is canonical scanner data,
-        # not sRGB-encoded display data.  Stamp a durable, versioned TIFF
-        # contract so TiffLoader does not apply a second transfer function.
-        kwargs["extratags"] = [LINEAR_SCANNER_RGB_EXTRATAG]
     try:
         tifffile.imwrite(tmp_path, data, photometric=photometric, compression=compression, predictor=predictor, **kwargs)
         _fsync_file(tmp_path)

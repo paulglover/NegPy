@@ -145,8 +145,7 @@ def _roll_preview_session(
         frame_start_rows=tuple(range(0, count * 6, 6)),
         frame_native_origins=tuple(range(1_000, 1_000 + count)),
         frame_visual_hashes=tuple(
-            f"{int(hashlib.sha256(f'roll-slot-{slot_id}'.encode()).hexdigest(), 16) ^ visual_xor:064x}"
-            for slot_id in range(1, count + 1)
+            f"{int(hashlib.sha256(f'roll-slot-{slot_id}'.encode()).hexdigest(), 16) ^ visual_xor:064x}" for slot_id in range(1, count + 1)
         ),
         frame_visual_log_spans=tuple(2.0 for _slot_id in range(1, count + 1)),
     )
@@ -171,11 +170,7 @@ def _roll_preview_session(
                 slot_id=slot_id,
                 thumbnail=thumbnail,
                 warnings=(
-                    ("transport-origin-inferred",)
-                    if slot_id in inferred_slots
-                    else ("Likely blank tail slot",)
-                    if slot_id == count
-                    else ()
+                    ("transport-origin-inferred",) if slot_id in inferred_slots else ("Likely blank tail slot",) if slot_id == count else ()
                 ),
                 boundary_offset_rows=0,
             )
@@ -1028,9 +1023,7 @@ class TestLightweightScannerStatus(LightweightScanSidebarTestCase):
     def test_stopped_roll_can_reselect_only_unfinished_slots(self):
         _select_device(self.sidebar, FULL_DEVICE)
         restored: list[bool] = []
-        self.sidebar.roll_retry_selection_restored.connect(
-            lambda: restored.append(True)
-        )
+        self.sidebar.roll_retry_selection_restored.connect(lambda: restored.append(True))
         self.sidebar._on_roll_preview_ready(
             "preview-token",
             _roll_preview_session(5),
@@ -1123,14 +1116,10 @@ class TestLightweightScannerStatus(LightweightScanSidebarTestCase):
             _roll_preview_session(4),
         )
         self.sidebar.folder_edit.setText("/tmp/negpy-roll-retry")
-        self.sidebar.roll_slot_selector.set_scan_material(
-            ScanMaterial.BLACK_AND_WHITE_NEGATIVE
-        )
+        self.sidebar.roll_slot_selector.set_scan_material(ScanMaterial.BLACK_AND_WHITE_NEGATIVE)
         self.sidebar._on_roll_scan_selected([1, 2])
         self.controller.ls5000_roll_preview_invalidated.emit()
-        self.sidebar.roll_slot_selector.set_scan_material(
-            ScanMaterial.COLOR_NEGATIVE
-        )
+        self.sidebar.roll_slot_selector.set_scan_material(ScanMaterial.COLOR_NEGATIVE)
 
         self.sidebar._on_roll_preview_ready(
             "replacement-token",

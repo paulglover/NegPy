@@ -84,9 +84,7 @@ class FakeRunner:
             "expected_frame_count": None,
             "expected_reads": expected_reads,
             "expected_bytes": expected_bytes,
-            "requested_boundary_offset_rows": int(
-                _argument(command, "--boundary-offset-rows")
-            ),
+            "requested_boundary_offset_rows": int(_argument(command, "--boundary-offset-rows")),
             "completed_reads": expected_reads if self.returncode == 0 else 0,
             "completed_bytes": expected_bytes if self.returncode == 0 else 0,
         }
@@ -100,9 +98,7 @@ class FakeRunner:
             )
             if mode != "preview-only":
                 payload.update(
-                    applied_boundary_offset_rows=payload[
-                        "requested_boundary_offset_rows"
-                    ],
+                    applied_boundary_offset_rows=payload["requested_boundary_offset_rows"],
                     resolved_lookup_row=2400,
                     resolved_native_origin=100_000,
                 )
@@ -132,16 +128,10 @@ def _batch_session_provenance(
         "capture_bundle_sha256": CAPTURE_BUNDLE_SHA256,
         "capture_engine_sha256": worker_sha256,
         "manual_review_approval_sha256_by_slot": {
-            str(frame["slot"]): (
-                None
-                if frame["manual_review_approval"] is None
-                else frame["manual_review_approval"]["binding_sha256"]
-            )
+            str(frame["slot"]): (None if frame["manual_review_approval"] is None else frame["manual_review_approval"]["binding_sha256"])
             for frame in job["frames"]
         },
-        "reviewed_roll_fingerprint_sha256": job[
-            "reviewed_roll_fingerprint"
-        ]["binding_sha256"],
+        "reviewed_roll_fingerprint_sha256": job["reviewed_roll_fingerprint"]["binding_sha256"],
     }
 
 
@@ -218,9 +208,7 @@ def _fingerprint_raster() -> tuple[np.ndarray, tuple[tuple[int, int], ...]]:
         coarse = rng.integers(2_000, 50_000, size=(10, 10, 3), dtype=np.uint16)
         frames.append(np.repeat(np.repeat(coarse, 2, axis=0), 2, axis=1))
     rgb = np.concatenate(frames, axis=0).clip(0, 65_535).astype(np.uint16)
-    intervals = tuple(
-        (slot * frame_height, (slot + 1) * frame_height) for slot in range(40)
-    )
+    intervals = tuple((slot * frame_height, (slot + 1) * frame_height) for slot in range(40))
     return rgb, intervals
 
 
@@ -326,18 +314,12 @@ def test_roll_fingerprint_accepts_harmless_reread_noise_but_rejects_reordered_fi
 
     frame_height = intervals[0][1] - intervals[0][0]
     reordered = np.concatenate(
-        [
-            rgb[start:end]
-            for start, end in reversed(intervals)
-        ],
+        [rgb[start:end] for start, end in reversed(intervals)],
         axis=0,
     )
     changed = capture.build_reviewed_roll_fingerprint(
         reordered,
-        frame_intervals=tuple(
-            (slot * frame_height, (slot + 1) * frame_height)
-            for slot in range(40)
-        ),
+        frame_intervals=tuple((slot * frame_height, (slot + 1) * frame_height) for slot in range(40)),
         frame_native_origins=origins,
         source_preview_sha256="6" * 64,
         source_table_sha256="7" * 64,
@@ -450,13 +432,7 @@ def test_roll_fingerprint_ignores_blank_tail_slots_in_visual_aggregate() -> None
 
 
 def test_roll_fingerprint_thresholds_retain_archived_same_roll_margin() -> None:
-    fixture = json.loads(
-        (
-            Path(__file__).parent
-            / "fixtures"
-            / "ls5000-roll-fingerprint-calibration.json"
-        ).read_text(encoding="utf-8")
-    )
+    fixture = json.loads((Path(__file__).parent / "fixtures" / "ls5000-roll-fingerprint-calibration.json").read_text(encoding="utf-8"))
     thresholds = fixture["thresholds"]
     assert thresholds == {
         "frame_start_max_delta_rows": capture.MAX_FRAME_START_DELTA_ROWS,
@@ -521,12 +497,8 @@ def test_prepare_batch_frames_every_selected_slot_as_one_future_child_session(
     assert prepared.request is request
     assert _argument(prepared.argv, "--batch-job") == str(prepared.paths.job)
     assert _argument(prepared.argv, "--plan") == str(prepared.paths.first_plan)
-    assert _argument(prepared.argv, "--continuation-plan") == str(
-        prepared.paths.continuation_plan
-    )
-    assert _argument(prepared.argv, "--session-journal") == str(
-        prepared.paths.session_journal
-    )
+    assert _argument(prepared.argv, "--continuation-plan") == str(prepared.paths.continuation_plan)
+    assert _argument(prepared.argv, "--session-journal") == str(prepared.paths.session_journal)
     assert "--frame" not in prepared.argv
     assert job["session_id"] == prepared.session_id
     assert job == {
@@ -558,15 +530,9 @@ def test_prepare_batch_frames_every_selected_slot_as_one_future_child_session(
         "session_id": prepared.session_id,
         "session_contract": "one-process-one-reservation",
     }
-    assert hashlib.sha256(prepared.paths.first_plan.read_bytes()).hexdigest() == (
-        CANONICAL_PLAN_SHA256
-    )
-    assert hashlib.sha256(
-        prepared.paths.continuation_plan.read_bytes()
-    ).hexdigest() == CANONICAL_CONTINUATION_PLAN_SHA256
-    assert hashlib.sha256(prepared.paths.job.read_bytes()).hexdigest() == (
-        prepared.job_sha256
-    )
+    assert hashlib.sha256(prepared.paths.first_plan.read_bytes()).hexdigest() == (CANONICAL_PLAN_SHA256)
+    assert hashlib.sha256(prepared.paths.continuation_plan.read_bytes()).hexdigest() == CANONICAL_CONTINUATION_PLAN_SHA256
+    assert hashlib.sha256(prepared.paths.job.read_bytes()).hexdigest() == (prepared.job_sha256)
 
 
 @pytest.mark.parametrize(
@@ -753,9 +719,7 @@ def test_batch_parent_finalizes_each_frame_before_acknowledging_the_next(
             journal = directory / frame["journal"]
             output.parent.mkdir(parents=True)
             with output.open("xb") as stream:
-                stream.truncate(
-                    CANONICAL_FINE_READ_COUNT * CANONICAL_FINE_READ_BYTES
-                )
+                stream.truncate(CANONICAL_FINE_READ_COUNT * CANONICAL_FINE_READ_BYTES)
             journal.write_text(
                 json.dumps(
                     {
@@ -763,54 +727,33 @@ def test_batch_parent_finalizes_each_frame_before_acknowledging_the_next(
                         "batch_session": {
                             "frame_index": self.index + 1,
                             "frame_total": len(self.job["frames"]),
-                            "selected_slots": [
-                                item["slot"] for item in self.job["frames"]
-                            ],
+                            "selected_slots": [item["slot"] for item in self.job["frames"]],
                             "session_id": self.job["session_id"],
                         },
                         "capture_engine_sha256": binding.worker_sha256,
                         "capture_mode": "full",
-                        "completed_bytes": (
-                            CANONICAL_FINE_READ_COUNT
-                            * CANONICAL_FINE_READ_BYTES
-                        ),
+                        "completed_bytes": (CANONICAL_FINE_READ_COUNT * CANONICAL_FINE_READ_BYTES),
                         "completed_reads": CANONICAL_FINE_READ_COUNT,
-                        "continuation_plan_sha256": (
-                            CANONICAL_CONTINUATION_PLAN_SHA256
-                        ),
-                        "disk_bytes": (
-                            CANONICAL_FINE_READ_COUNT
-                            * CANONICAL_FINE_READ_BYTES
-                        ),
-                        "expected_bytes": (
-                            CANONICAL_FINE_READ_COUNT
-                            * CANONICAL_FINE_READ_BYTES
-                        ),
+                        "continuation_plan_sha256": (CANONICAL_CONTINUATION_PLAN_SHA256),
+                        "disk_bytes": (CANONICAL_FINE_READ_COUNT * CANONICAL_FINE_READ_BYTES),
+                        "expected_bytes": (CANONICAL_FINE_READ_COUNT * CANONICAL_FINE_READ_BYTES),
                         "expected_reads": CANONICAL_FINE_READ_COUNT,
                         "frame_complete": True,
                         "live_frame_selection": {
                             "frame": frame["slot"],
                             "roll_identity": _roll_identity_evidence(
-                                self.job["reviewed_roll_fingerprint"][
-                                    "binding_sha256"
-                                ],
+                                self.job["reviewed_roll_fingerprint"]["binding_sha256"],
                                 slot=frame["slot"],
                             ),
                         },
-                        "manual_review_approval": frame[
-                            "manual_review_approval"
-                        ],
+                        "manual_review_approval": frame["manual_review_approval"],
                         "output": str(output.resolve()),
                         "output_sha256": "a" * 64,
                         "plan_sha256": CANONICAL_PLAN_SHA256,
                         "recovery_required": None,
-                        "requested_boundary_offset_rows": frame[
-                            "boundary_offset_rows"
-                        ],
+                        "requested_boundary_offset_rows": frame["boundary_offset_rows"],
                         "requested_frame": frame["slot"],
-                        "reviewed_roll_fingerprint_sha256": self.job[
-                            "reviewed_roll_fingerprint"
-                        ]["binding_sha256"],
+                        "reviewed_roll_fingerprint_sha256": self.job["reviewed_roll_fingerprint"]["binding_sha256"],
                         "session_reservation_retained": True,
                         "status": "frame-complete",
                         "unit_released": False,
@@ -829,15 +772,11 @@ def test_batch_parent_finalizes_each_frame_before_acknowledging_the_next(
                 return None
             ack = json.loads(ack_path.read_text(encoding="utf-8"))
             events.append(f"ack-{frame['slot']}-{ack['action']}")
-            if ack["action"] == "continue" and self.index + 1 < len(
-                self.job["frames"]
-            ):
+            if ack["action"] == "continue" and self.index + 1 < len(self.job["frames"]):
                 self.index += 1
                 self._emit_frame()
                 return None
-            completed = [
-                item["slot"] for item in self.job["frames"][: self.index + 1]
-            ]
+            completed = [item["slot"] for item in self.job["frames"][: self.index + 1]]
             self.session_journal.write_text(
                 json.dumps(
                     {
@@ -846,19 +785,13 @@ def test_batch_parent_finalizes_each_frame_before_acknowledging_the_next(
                             binding.worker_sha256,
                         ),
                         "completed_slots": completed,
-                        "continuation_plan_sha256": (
-                            CANONICAL_CONTINUATION_PLAN_SHA256
-                        ),
+                        "continuation_plan_sha256": (CANONICAL_CONTINUATION_PLAN_SHA256),
                         "plan_sha256": CANONICAL_PLAN_SHA256,
                         "recovery_required": "none",
                         "reservation_acquired": True,
-                        "selected_slots": [
-                            item["slot"] for item in self.job["frames"]
-                        ],
+                        "selected_slots": [item["slot"] for item in self.job["frames"]],
                         "session_id": self.job["session_id"],
-                        "status": (
-                            "stopped" if ack["action"] == "stop" else "complete"
-                        ),
+                        "status": ("stopped" if ack["action"] == "stop" else "complete"),
                         "unit_release_attempts": 1,
                         "unit_released": True,
                     }
@@ -1016,9 +949,7 @@ def test_batch_parent_always_waits_for_child_release_after_post_spawn_failure(
             journal = self.job_path.parent / frame["journal"]
             output.parent.mkdir(parents=True)
             with output.open("xb") as stream:
-                stream.truncate(
-                    CANONICAL_FINE_READ_COUNT * CANONICAL_FINE_READ_BYTES
-                )
+                stream.truncate(CANONICAL_FINE_READ_COUNT * CANONICAL_FINE_READ_BYTES)
             journal.write_text(
                 json.dumps(
                     {
@@ -1029,51 +960,30 @@ def test_batch_parent_always_waits_for_child_release_after_post_spawn_failure(
                             "selected_slots": [17],
                             "session_id": self.job["session_id"],
                         },
-                        "capture_engine_sha256": (
-                            "f" * 64
-                            if failure_mode == "journal"
-                            else binding.worker_sha256
-                        ),
+                        "capture_engine_sha256": ("f" * 64 if failure_mode == "journal" else binding.worker_sha256),
                         "capture_mode": "full",
-                        "completed_bytes": (
-                            CANONICAL_FINE_READ_COUNT
-                            * CANONICAL_FINE_READ_BYTES
-                        ),
+                        "completed_bytes": (CANONICAL_FINE_READ_COUNT * CANONICAL_FINE_READ_BYTES),
                         "completed_reads": CANONICAL_FINE_READ_COUNT,
-                        "continuation_plan_sha256": (
-                            CANONICAL_CONTINUATION_PLAN_SHA256
-                        ),
-                        "disk_bytes": (
-                            CANONICAL_FINE_READ_COUNT
-                            * CANONICAL_FINE_READ_BYTES
-                        ),
-                        "expected_bytes": (
-                            CANONICAL_FINE_READ_COUNT
-                            * CANONICAL_FINE_READ_BYTES
-                        ),
+                        "continuation_plan_sha256": (CANONICAL_CONTINUATION_PLAN_SHA256),
+                        "disk_bytes": (CANONICAL_FINE_READ_COUNT * CANONICAL_FINE_READ_BYTES),
+                        "expected_bytes": (CANONICAL_FINE_READ_COUNT * CANONICAL_FINE_READ_BYTES),
                         "expected_reads": CANONICAL_FINE_READ_COUNT,
                         "frame_complete": True,
                         "live_frame_selection": {
                             "frame": 17,
                             "roll_identity": _roll_identity_evidence(
-                                self.job["reviewed_roll_fingerprint"][
-                                    "binding_sha256"
-                                ],
+                                self.job["reviewed_roll_fingerprint"]["binding_sha256"],
                                 slot=17,
                             ),
                         },
-                        "manual_review_approval": frame[
-                            "manual_review_approval"
-                        ],
+                        "manual_review_approval": frame["manual_review_approval"],
                         "output": str(output.resolve()),
                         "output_sha256": "a" * 64,
                         "plan_sha256": CANONICAL_PLAN_SHA256,
                         "recovery_required": None,
                         "requested_boundary_offset_rows": 0,
                         "requested_frame": 17,
-                        "reviewed_roll_fingerprint_sha256": self.job[
-                            "reviewed_roll_fingerprint"
-                        ]["binding_sha256"],
+                        "reviewed_roll_fingerprint_sha256": self.job["reviewed_roll_fingerprint"]["binding_sha256"],
                         "session_reservation_retained": True,
                         "status": "frame-complete",
                         "unit_released": False,
@@ -1089,14 +999,9 @@ def test_batch_parent_always_waits_for_child_release_after_post_spawn_failure(
             del timeout
             events.append("waited-for-child")
             ack = self.job_path.parent / self.job["frames"][0]["ack"]
-            stopped = bool(
-                ack.exists()
-                and json.loads(ack.read_text(encoding="utf-8"))["action"] == "stop"
-            )
+            stopped = bool(ack.exists() and json.loads(ack.read_text(encoding="utf-8"))["action"] == "stop")
             acknowledged = ack.exists()
-            cleanup_before_release = (
-                failure_mode == "handler-cleanup-before-release"
-            )
+            cleanup_before_release = failure_mode == "handler-cleanup-before-release"
             release_failed = failure_mode in (
                 "handler-cleanup-before-release",
                 "handler-release-failed",
@@ -1109,26 +1014,14 @@ def test_batch_parent_always_waits_for_child_release_after_post_spawn_failure(
                             binding.worker_sha256,
                         ),
                         "completed_slots": [17],
-                        "continuation_plan_sha256": (
-                            CANONICAL_CONTINUATION_PLAN_SHA256
-                        ),
+                        "continuation_plan_sha256": (CANONICAL_CONTINUATION_PLAN_SHA256),
                         "plan_sha256": CANONICAL_PLAN_SHA256,
-                        "recovery_required": (
-                            capture.POWER_CYCLE_RECOVERY
-                            if release_failed
-                            else "none"
-                        ),
+                        "recovery_required": (capture.POWER_CYCLE_RECOVERY if release_failed else "none"),
                         "reservation_acquired": True,
                         "selected_slots": [17],
                         "session_id": self.job["session_id"],
-                        "status": (
-                            "failed"
-                            if release_failed or not acknowledged
-                            else ("stopped" if stopped else "complete")
-                        ),
-                        "unit_release_attempts": (
-                            0 if cleanup_before_release else 1
-                        ),
+                        "status": ("failed" if release_failed or not acknowledged else ("stopped" if stopped else "complete")),
+                        "unit_release_attempts": (0 if cleanup_before_release else 1),
                         "unit_released": not release_failed,
                     }
                 ),
@@ -1200,17 +1093,9 @@ def test_batch_parent_always_waits_for_child_release_after_post_spawn_failure(
     assert process is not None
     assert events == ["waited-for-child"]
     receipt = json.loads(process.session_journal.read_text(encoding="utf-8"))
-    assert receipt["unit_release_attempts"] == (
-        0 if failure_mode == "handler-cleanup-before-release" else 1
-    )
-    assert receipt["unit_released"] is (
-        failure_mode
-        not in ("handler-cleanup-before-release", "handler-release-failed")
-    )
-    assert raised.value.recovery_required is (
-        failure_mode
-        in ("handler-cleanup-before-release", "handler-release-failed")
-    )
+    assert receipt["unit_release_attempts"] == (0 if failure_mode == "handler-cleanup-before-release" else 1)
+    assert receipt["unit_released"] is (failure_mode not in ("handler-cleanup-before-release", "handler-release-failed"))
+    assert raised.value.recovery_required is (failure_mode in ("handler-cleanup-before-release", "handler-release-failed"))
     if failure_mode == "journal":
         assert raised.value.frames == ()
         assert raised.value.session_journal == receipt
@@ -1253,9 +1138,7 @@ def test_failed_batch_before_reserve_preserves_recovery_without_release(
                             binding.worker_sha256,
                         ),
                         "completed_slots": [],
-                        "continuation_plan_sha256": (
-                            CANONICAL_CONTINUATION_PLAN_SHA256
-                        ),
+                        "continuation_plan_sha256": (CANONICAL_CONTINUATION_PLAN_SHA256),
                         "plan_sha256": CANONICAL_PLAN_SHA256,
                         "recovery_required": recovery,
                         "reservation_acquired": False,
@@ -1300,9 +1183,7 @@ def test_failed_batch_before_reserve_preserves_recovery_without_release(
         )
 
     assert raised.value.outcome is expected_outcome
-    assert raised.value.recovery_required is (
-        expected_outcome is capture.CaptureOutcome.RECOVERY_REQUIRED
-    )
+    assert raised.value.recovery_required is (expected_outcome is capture.CaptureOutcome.RECOVERY_REQUIRED)
     assert raised.value.session_journal is not None
     assert raised.value.session_journal["reservation_acquired"] is False
 
@@ -1328,9 +1209,7 @@ def test_terminal_batch_receipt_wakes_parent_before_repeated_process_polling(
                             binding.worker_sha256,
                         ),
                         "completed_slots": [],
-                        "continuation_plan_sha256": (
-                            CANONICAL_CONTINUATION_PLAN_SHA256
-                        ),
+                        "continuation_plan_sha256": (CANONICAL_CONTINUATION_PLAN_SHA256),
                         "error": "SynchronizedProtocolError: metering refused",
                         "finished_unix": 123.0,
                         "plan_sha256": CANONICAL_PLAN_SHA256,
@@ -1348,9 +1227,7 @@ def test_terminal_batch_receipt_wakes_parent_before_repeated_process_polling(
 
         def poll(self) -> int | None:
             self.poll_calls += 1
-            raise AssertionError(
-                "the terminal release receipt should wake the parent before poll"
-            )
+            raise AssertionError("the terminal release receipt should wake the parent before poll")
 
         def wait(self, timeout: float | None = None) -> int:
             del timeout

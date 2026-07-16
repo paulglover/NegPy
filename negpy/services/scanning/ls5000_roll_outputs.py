@@ -122,9 +122,7 @@ def promote_single_pass_frame(
 
     if type(minimum_sequence) is not int or minimum_sequence < 1:
         raise ValueError("minimum_sequence must be a positive integer")
-    if selected_slot is not None and (
-        type(selected_slot) is not int or not 1 <= selected_slot <= 40
-    ):
+    if selected_slot is not None and (type(selected_slot) is not int or not 1 <= selected_slot <= 40):
         raise ValueError("selected_slot must be an integer in 1..40 or None")
     source_paths = {key: Path(value).expanduser().resolve() for key, value in finalization.output_paths.items()}
     if set(source_paths) != {"rgb", "ir", "ir_valid_mask"}:
@@ -136,31 +134,16 @@ def promote_single_pass_frame(
         committed_manifest = json.loads(manifest_path.read_bytes())
     except (OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
         raise RollOutputError(f"verified finalization manifest is unreadable: {error}") from error
-    if (
-        type(committed_manifest) is not dict
-        or dict(finalization.manifest) != committed_manifest
-    ):
-        raise RollOutputError(
-            "verified finalization manifest differs from its in-memory evidence"
-        )
+    if type(committed_manifest) is not dict or dict(finalization.manifest) != committed_manifest:
+        raise RollOutputError("verified finalization manifest differs from its in-memory evidence")
     identity = committed_manifest.get("identity")
     manifest_slot = identity.get("selected_slot") if type(identity) is dict else None
-    if manifest_slot is not None and (
-        type(manifest_slot) is not int or not 1 <= manifest_slot <= 40
-    ):
+    if manifest_slot is not None and (type(manifest_slot) is not int or not 1 <= manifest_slot <= 40):
         raise RollOutputError("verified finalization has an invalid selected slot")
     if selected_slot is not None and manifest_slot is None:
-        raise RollOutputError(
-            "verified finalization has no selected slot to bind the requested output"
-        )
-    if (
-        selected_slot is not None
-        and manifest_slot is not None
-        and selected_slot != manifest_slot
-    ):
-        raise RollOutputError(
-            "requested output slot differs from the verified finalization"
-        )
+        raise RollOutputError("verified finalization has no selected slot to bind the requested output")
+    if selected_slot is not None and manifest_slot is not None and selected_slot != manifest_slot:
+        raise RollOutputError("requested output slot differs from the verified finalization")
     effective_slot = selected_slot if selected_slot is not None else manifest_slot
 
     root = Path(output_folder).expanduser().resolve()
@@ -182,9 +165,7 @@ def promote_single_pass_frame(
             slot=effective_slot,
         )
         if basename in seen_basenames:
-            raise RollOutputError(
-                "filename pattern repeated a basename while resolving an output collision"
-            )
+            raise RollOutputError("filename pattern repeated a basename while resolving an output collision")
         seen_basenames.add(basename)
         candidates = {
             "rgb": root / f"{basename}.tif",
@@ -211,9 +192,7 @@ def promote_single_pass_frame(
         manifest_sha, manifest_bytes = _sha256(manifest_path)
         capture_summary: dict[str, object] = {}
         if type(identity) is dict and type(identity.get("boundary_offset_rows")) is int:
-            capture_summary["boundary_offset_rows"] = identity[
-                "boundary_offset_rows"
-            ]
+            capture_summary["boundary_offset_rows"] = identity["boundary_offset_rows"]
         quality_control = committed_manifest.get("quality_control")
         if type(quality_control) is dict:
             capture_summary["quality_control"] = quality_control

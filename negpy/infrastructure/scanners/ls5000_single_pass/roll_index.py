@@ -153,9 +153,7 @@ class TransportMapping:
         manual = [item.frame for item in self.origins if item.manual_review]
         return {
             "method": "same-capture READ(0x8e) row transport lookup",
-            "formula": (
-                "native_origin = 756*selector + 7*((code & 0xff) + 22*(code >> 8))"
-            ),
+            "formula": ("native_origin = 756*selector + 7*((code & 0xff) + 22*(code >> 8))"),
             "record_count": self.record_count,
             "native_intercept": self.native_intercept,
             "native_units_per_preview_row": (self.native_units_per_preview_row),
@@ -215,10 +213,7 @@ class RollDetection:
 
     def diagnostics(self) -> dict:
         return {
-            "method": (
-                "physical clear-film transmission/uniformity comb with "
-                "content-independent pitch fitting"
-            ),
+            "method": ("physical clear-film transmission/uniformity comb with content-independent pitch fitting"),
             "assumed_capacity": None,
             "frame_count": len(self.intervals),
             "candidate_slot_count": self.candidate_slot_count,
@@ -227,9 +222,7 @@ class RollDetection:
             "nominal_frame_rows": self.nominal_frame_rows,
             "autocorrelation_lag": self.autocorrelation_lag,
             "autocorrelation_peak": self.autocorrelation_peak,
-            "autocorrelation_best_non_neighbor": (
-                self.autocorrelation_best_non_neighbor
-            ),
+            "autocorrelation_best_non_neighbor": (self.autocorrelation_best_non_neighbor),
             "pitch_rows": self.pitch_rows,
             "phase_rows": self.phase_rows,
             "lattice_score": self.lattice_score,
@@ -237,10 +230,7 @@ class RollDetection:
             "lattice_margin_fraction": self.lattice_margin_fraction,
             "mean_boundary_evidence": self.mean_boundary_evidence,
             "minimum_boundary_evidence": self.minimum_boundary_evidence,
-            "count_method": (
-                "all physically aligned, scanner-addressable lattice slots; "
-                "scene content only supplies advisory flags"
-            ),
+            "count_method": ("all physically aligned, scanner-addressable lattice slots; scene content only supplies advisory flags"),
             "content_level_threshold": self.content_level_threshold,
             "content_range_threshold": self.content_range_threshold,
             "candidate_cell_count": self.candidate_cell_count,
@@ -258,6 +248,8 @@ class RollDetection:
             "boundaries": [asdict(item) for item in self.boundaries],
             "intervals": [asdict(item) for item in self.intervals],
         }
+
+
 def parse_oracle_boundaries(payload: bytes) -> list[OracleBoundary]:
     """Parse Nikon Scan's same-roll SEND(0x8f) oracle table.
 
@@ -272,9 +264,7 @@ def parse_oracle_boundaries(payload: bytes) -> list[OracleBoundary]:
     count = payload[2]
     expected = 4 + count * 8
     if len(payload) != expected:
-        raise IndexDecodeError(
-            f"boundary header says {count} records ({expected} B), got {len(payload)} B"
-        )
+        raise IndexDecodeError(f"boundary header says {count} records ({expected} B), got {len(payload)} B")
     result = []
     for index in range(count):
         origin, selector, flags = struct.unpack_from(">IHH", payload, 4 + index * 8)
@@ -322,16 +312,12 @@ def validate_live_0x8e_bytes(data: bytes, maximum_rows: int) -> tuple[bytes, int
         raise IndexDecodeError("live 0x8e response has an invalid envelope")
     declared = int.from_bytes(data[4:6], "big")
     if declared != len(data):
-        raise IndexDecodeError(
-            f"live 0x8e declared {declared:,} bytes but persisted {len(data):,}"
-        )
+        raise IndexDecodeError(f"live 0x8e declared {declared:,} bytes but persisted {len(data):,}")
     if (declared - 8) % 4:
         raise IndexDecodeError("live 0x8e length is not 8 + 4 bytes per row")
     usable_rows = (declared - 8) // 4
     if not 0 < usable_rows <= maximum_rows:
-        raise IndexDecodeError(
-            f"live 0x8e usable height {usable_rows:,} is outside 1..{maximum_rows:,}"
-        )
+        raise IndexDecodeError(f"live 0x8e usable height {usable_rows:,} is outside 1..{maximum_rows:,}")
     return data, usable_rows
 
 
@@ -369,19 +355,13 @@ def transport_native_origin(code: int, selector: int) -> int:
     return 756 * selector + 7 * subposition
 
 
-def parse_live_transport_records(
-    frame_table: Path | str, *, maximum_rows: int
-) -> tuple[TransportRecord, ...]:
+def parse_live_transport_records(frame_table: Path | str, *, maximum_rows: int) -> tuple[TransportRecord, ...]:
     """Parse one row-indexed transport record for every usable preview row."""
 
-    return parse_live_transport_records_bytes(
-        Path(frame_table).read_bytes(), maximum_rows=maximum_rows
-    )
+    return parse_live_transport_records_bytes(Path(frame_table).read_bytes(), maximum_rows=maximum_rows)
 
 
-def parse_live_transport_records_bytes(
-    data: bytes, *, maximum_rows: int
-) -> tuple[TransportRecord, ...]:
+def parse_live_transport_records_bytes(data: bytes, *, maximum_rows: int) -> tuple[TransportRecord, ...]:
     """Parse live row transport records without a filesystem round trip."""
 
     data, usable_rows = validate_live_0x8e_bytes(data, maximum_rows)
@@ -396,10 +376,7 @@ def parse_live_transport_records_bytes(
             )
         )
     if len(records) != usable_rows:
-        raise IndexDecodeError(
-            f"live 0x8e yielded {len(records):,} transport records for "
-            f"{usable_rows:,} usable rows"
-        )
+        raise IndexDecodeError(f"live 0x8e yielded {len(records):,} transport records for {usable_rows:,} usable rows")
     return tuple(records)
 
 
@@ -416,16 +393,11 @@ def _validate_full_index_rows(rows: np.ndarray, usable_rows: int) -> dict:
     if rows.ndim != 2 or rows.shape[1] != INDEX_ROW_WORDS:
         raise IndexDecodeError("complete index does not contain 1,024-byte rows")
     if not 0 < usable_rows <= len(rows):
-        raise IndexDecodeError(
-            f"usable row count {usable_rows:,} is outside 1..{len(rows):,}"
-        )
+        raise IndexDecodeError(f"usable row count {usable_rows:,} is outside 1..{len(rows):,}")
 
     prefix = rows[:usable_rows]
     canonical_sync = _sync_housekeeping()
-    parity_housekeeping = {
-        parity: rows[parity, INDEX_RGB_WORDS_PER_ROW:].copy()
-        for parity in range(min(2, len(rows)))
-    }
+    parity_housekeeping = {parity: rows[parity, INDEX_RGB_WORDS_PER_ROW:].copy() for parity in range(min(2, len(rows)))}
     for parity, expected in parity_housekeeping.items():
         actual = prefix[parity::2, INDEX_RGB_WORDS_PER_ROW:]
         if len(actual) == 0:
@@ -441,19 +413,11 @@ def _validate_full_index_rows(rows: np.ndarray, usable_rows: int) -> dict:
     if len(padding):
         expected_housekeeping = parity_housekeeping[usable_rows % 2]
         first = padding[0]
-        if bool(np.any(first[:INDEX_RGB_WORDS_PER_ROW])) or not np.array_equal(
-            first[INDEX_RGB_WORDS_PER_ROW:], expected_housekeeping
-        ):
-            raise IndexDecodeError(
-                "terminal padding does not begin with the expected blank row record"
-            )
+        if bool(np.any(first[:INDEX_RGB_WORDS_PER_ROW])) or not np.array_equal(first[INDEX_RGB_WORDS_PER_ROW:], expected_housekeeping):
+            raise IndexDecodeError("terminal padding does not begin with the expected blank row record")
         if not bool(np.all(padding == first)):
-            raise IndexDecodeError(
-                "terminal padding is not one byte-identical blank-row suffix"
-            )
-        padding_record_type = (
-            "even-housekeeping" if usable_rows % 2 == 0 else "sync-trailer"
-        )
+            raise IndexDecodeError("terminal padding is not one byte-identical blank-row suffix")
+        padding_record_type = "even-housekeeping" if usable_rows % 2 == 0 else "sync-trailer"
 
     return {
         "allocated_rows": int(len(rows)),
@@ -462,11 +426,7 @@ def _validate_full_index_rows(rows: np.ndarray, usable_rows: int) -> dict:
         "allocated_blocks": int(len(rows) // INDEX_ROWS_PER_BLOCK),
         "usable_blocks": int(math.ceil(usable_rows / INDEX_ROWS_PER_BLOCK)),
         "padding_record_type": padding_record_type,
-        "odd_housekeeping": (
-            "canonical-aa55-counter"
-            if np.array_equal(parity_housekeeping[1], canonical_sync)
-            else "stable-observed"
-        ),
+        "odd_housekeeping": ("canonical-aa55-counter" if np.array_equal(parity_housekeeping[1], canonical_sync) else "stable-observed"),
     }
 
 
@@ -486,25 +446,16 @@ def _validate_exported_geometry(geometry: IndexGeometry) -> None:
         or not isinstance(geometry.block_bytes, (int, np.integer))
         or geometry.block_bytes != INDEX_BLOCK_BYTES
     ):
-        raise IndexDecodeError(
-            f"index geometry block size must be {INDEX_BLOCK_BYTES}, "
-            f"got {geometry.block_bytes}"
-        )
+        raise IndexDecodeError(f"index geometry block size must be {INDEX_BLOCK_BYTES}, got {geometry.block_bytes}")
     if (
         isinstance(geometry.height, bool)
         or not isinstance(geometry.height, (int, np.integer))
         or geometry.height <= 0
         or geometry.height % INDEX_ROWS_PER_BLOCK
     ):
-        raise IndexDecodeError(
-            "index geometry allocated height must be a positive even row count"
-        )
-    if isinstance(geometry.expected_stream_bytes, bool) or not isinstance(
-        geometry.expected_stream_bytes, (int, np.integer)
-    ):
-        raise IndexDecodeError(
-            "index geometry allocation must be an integer byte count"
-        )
+        raise IndexDecodeError("index geometry allocated height must be a positive even row count")
+    if isinstance(geometry.expected_stream_bytes, bool) or not isinstance(geometry.expected_stream_bytes, (int, np.integer)):
+        raise IndexDecodeError("index geometry allocation must be an integer byte count")
     expected_stream_bytes = geometry.height * INDEX_ROW_WORDS * 2
     if geometry.expected_stream_bytes != expected_stream_bytes:
         raise IndexDecodeError(
@@ -525,10 +476,7 @@ def decode_full_index_bytes(
     _validate_exported_geometry(geometry)
     data = bytes(data)
     if len(data) != geometry.expected_stream_bytes:
-        raise IncompleteIndexError(
-            f"complete index must be exactly {geometry.expected_stream_bytes:,} B; "
-            f"got {len(data):,} B"
-        )
+        raise IncompleteIndexError(f"complete index must be exactly {geometry.expected_stream_bytes:,} B; got {len(data):,} B")
     words = np.frombuffer(data, dtype=">u2")
     rows = words.reshape(geometry.height, INDEX_ROW_WORDS)
     if usable_rows is None:
@@ -537,10 +485,7 @@ def decode_full_index_bytes(
 
     pixels = rows[:usable_rows, :INDEX_RGB_WORDS_PER_ROW]
     rgb16 = np.stack(
-        [
-            pixels[:, channel * geometry.width : (channel + 1) * geometry.width]
-            for channel in range(INDEX_CHANNELS)
-        ],
+        [pixels[:, channel * geometry.width : (channel + 1) * geometry.width] for channel in range(INDEX_CHANNELS)],
         axis=2,
     ).copy()
     known = np.ones(rgb16.shape, dtype=bool)
@@ -563,9 +508,9 @@ def decode_full_index_stream(
 ) -> tuple[np.ndarray, np.ndarray, dict]:
     """Decode one complete index-only stream persisted by a live capture."""
 
-    return decode_full_index_bytes(
-        Path(stream).read_bytes(), geometry, usable_rows=usable_rows
-    )
+    return decode_full_index_bytes(Path(stream).read_bytes(), geometry, usable_rows=usable_rows)
+
+
 def _largest_true_run(mask: np.ndarray) -> tuple[int, int] | None:
     runs = _true_runs(mask)
     return max(runs, key=lambda item: item[1] - item[0], default=None)
@@ -597,9 +542,7 @@ def _active_aperture(rgb16: np.ndarray) -> tuple[int, int]:
     return run
 
 
-def _physical_gap_evidence(
-    rgb16: np.ndarray, aperture: tuple[int, int]
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def _physical_gap_evidence(rgb16: np.ndarray, aperture: tuple[int, int]) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Measure clear-base coverage and spatial uniformity for every row."""
 
     lo, hi = aperture
@@ -619,11 +562,7 @@ def _physical_gap_evidence(
 
     transmission = np.min(row_q10 / clear_base, axis=1)
     nonuniformity = np.max((row_q90 - row_q10) / np.maximum(row_median, 1.0), axis=1)
-    evidence = (
-        np.clip((transmission - 0.72) / 0.20, 0.0, 1.0)
-        * np.clip((0.28 - nonuniformity) / 0.18, 0.0, 1.0)
-        * safe
-    )
+    evidence = np.clip((transmission - 0.72) / 0.20, 0.0, 1.0) * np.clip((0.28 - nonuniformity) / 0.18, 0.0, 1.0) * safe
     smoothed = np.convolve(evidence, np.ones(5) / 5.0, mode="same")
     direct = (transmission >= 0.87) & (nonuniformity <= 0.18) & safe
     return smoothed, transmission, nonuniformity, direct
@@ -634,14 +573,9 @@ def _lattice_positions(height: int, pitch: float, phase: float) -> np.ndarray:
     return positions[(positions >= 2) & (positions < height - 2)]
 
 
-def _local_lattice_evidence(
-    evidence: np.ndarray, positions: np.ndarray, *, radius: int = 3
-) -> np.ndarray:
+def _local_lattice_evidence(evidence: np.ndarray, positions: np.ndarray, *, radius: int = 3) -> np.ndarray:
     return np.asarray(
-        [
-            evidence[max(0, row - radius) : min(len(evidence), row + radius + 1)].max()
-            for row in positions
-        ],
+        [evidence[max(0, row - radius) : min(len(evidence), row + radius + 1)].max() for row in positions],
         dtype=np.float64,
     )
 
@@ -652,9 +586,7 @@ def _lattice_objective(evidence: np.ndarray, positions: np.ndarray) -> float:
     return float(_local_lattice_evidence(evidence, positions).mean())
 
 
-def _extended_lattice(
-    height: int, pitch: float, phase: float
-) -> tuple[np.ndarray, np.ndarray]:
+def _extended_lattice(height: int, pitch: float, phase: float) -> tuple[np.ndarray, np.ndarray]:
     """Return theoretical and rounded boundaries beyond both raster edges."""
 
     first = math.floor((0.0 - phase) / pitch) - 1
@@ -683,9 +615,7 @@ def _content_support(
     # scene content.  Without this guard, a long run of zero rows satisfies
     # the low-level branch below and can masquerade as one or more frames.
     has_signal = np.any(rgb16[:, lo:hi] != 0, axis=(1, 2))
-    content_rows = has_signal & (
-        (row_level < level_threshold) | (row_range > range_threshold)
-    )
+    content_rows = has_signal & ((row_level < level_threshold) | (row_range > range_threshold))
 
     coverage = []
     content = []
@@ -696,11 +626,7 @@ def _content_support(
         cell_rows = max(1, int(end - start))
         observed_rows = max(0, clipped_end - clipped_start)
         cell_coverage = observed_rows / cell_rows
-        content_fraction = (
-            float(content_rows[clipped_start:clipped_end].mean())
-            if observed_rows
-            else 0.0
-        )
+        content_fraction = float(content_rows[clipped_start:clipped_end].mean()) if observed_rows else 0.0
         coverage.append(cell_coverage)
         content.append(content_fraction)
         supported.append(cell_coverage >= 0.50 and content_fraction >= 0.25)
@@ -713,9 +639,7 @@ def _content_support(
     )
 
 
-def _nearest_evidence_run(
-    row: int, runs: Sequence[tuple[int, int]], *, max_distance: int = 3
-) -> tuple[tuple[int, int] | None, int]:
+def _nearest_evidence_run(row: int, runs: Sequence[tuple[int, int]], *, max_distance: int = 3) -> tuple[tuple[int, int] | None, int]:
     nearest = None
     nearest_distance = sys.maxsize
     for start, end in runs:
@@ -744,29 +668,20 @@ def detect_roll_frames(
     scene content and an expected roll count are advisory metadata only.
     """
 
-    if expected_frame_count is not None and (
-        isinstance(expected_frame_count, bool) or not 2 <= expected_frame_count <= 40
-    ):
+    if expected_frame_count is not None and (isinstance(expected_frame_count, bool) or not 2 <= expected_frame_count <= 40):
         raise IndexDecodeError("expected frame count must be an integer in 2..40")
     if rgb16.shape != known.shape:
         raise IndexDecodeError("RGB raster and completeness mask shapes differ")
     complete_rows = known.all(axis=(1, 2))
     if complete_rows.mean() < 0.995:
-        raise IncompleteIndexError(
-            f"CV boundary detection requires a persisted complete index; "
-            f"row coverage is {complete_rows.mean():.1%}"
-        )
+        raise IncompleteIndexError(f"CV boundary detection requires a persisted complete index; row coverage is {complete_rows.mean():.1%}")
     if nominal_frame_rows < 16 or len(rgb16) < 3 * nominal_frame_rows:
         raise IndexDecodeError("roll index is too short for pitch detection")
 
     aperture = _active_aperture(rgb16)
-    evidence, transmission, nonuniformity, direct = _physical_gap_evidence(
-        rgb16, aperture
-    )
+    evidence, transmission, nonuniformity, direct = _physical_gap_evidence(rgb16, aperture)
     evidence_runs = _true_runs(direct)
-    narrow_runs = [
-        (start, end) for start, end in evidence_runs if 3 <= end - start <= 12
-    ]
+    narrow_runs = [(start, end) for start, end in evidence_runs if 3 <= end - start <= 12]
     if len(narrow_runs) < 3:
         raise IndexDecodeError("roll detector found too few distinct physical gaps")
     anchor_signal = np.zeros_like(evidence)
@@ -791,9 +706,7 @@ def detect_roll_frames(
     candidates: list[tuple[float, float, float]] = []
     for pitch in np.arange(peak_lag - 1.5, peak_lag + 1.501, 0.05):
         for phase in np.arange(0.0, pitch, 0.25):
-            positions = _lattice_positions(
-                len(anchor_signal), float(pitch), float(phase)
-            )
+            positions = _lattice_positions(len(anchor_signal), float(pitch), float(phase))
             if len(positions) < 3:
                 continue
             candidates.append(
@@ -820,9 +733,7 @@ def detect_roll_frames(
         if previous is None or residual < previous[0]:
             assignments[lattice_index] = (residual, center)
     if len(assignments) < 3:
-        raise IndexDecodeError(
-            "roll detector could not anchor the physical-gap lattice"
-        )
+        raise IndexDecodeError("roll detector could not anchor the physical-gap lattice")
     anchor_indices = np.asarray(sorted(assignments), dtype=np.float64)
     anchored_centers = np.asarray(
         [assignments[int(index)][1] for index in anchor_indices],
@@ -834,9 +745,7 @@ def detect_roll_frames(
     keep = np.abs(residuals) <= 3.0
     if int(keep.sum()) < 3:
         raise IndexDecodeError("roll detector physical-gap anchors do not agree")
-    intercept, pitch = np.linalg.lstsq(
-        design[keep], anchored_centers[keep], rcond=None
-    )[0]
+    intercept, pitch = np.linalg.lstsq(design[keep], anchored_centers[keep], rcond=None)[0]
     if not 0.85 * nominal_frame_rows <= pitch <= 1.15 * nominal_frame_rows:
         raise IndexDecodeError("roll detector refined pitch is outside film geometry")
     phase = float(intercept % pitch)
@@ -916,26 +825,16 @@ def detect_roll_frames(
     # extent, capped by the feeder's 40-slot protocol limit.  A weak/blank
     # leading slot remains slot 1 with warnings instead of silently renumbering
     # every later frame.  The final slot may likewise be partial.
-    lattice_starts = [
-        index
-        for index, row in enumerate(all_positions[:-1])
-        if 2 <= row < len(evidence)
-    ]
+    lattice_starts = [index for index, row in enumerate(all_positions[:-1]) if 2 <= row < len(evidence)]
     if not lattice_starts:
         raise IndexDecodeError("roll detector found no in-raster lattice origin")
     cell_start = lattice_starts[0]
-    in_raster_starts = np.flatnonzero(
-        (all_positions[:-1] >= all_positions[cell_start])
-        & (all_positions[:-1] < len(evidence))
-    )
+    in_raster_starts = np.flatnonzero((all_positions[:-1] >= all_positions[cell_start]) & (all_positions[:-1] < len(evidence)))
     candidate_slot_count = min(40, int(len(in_raster_starts)))
     if candidate_slot_count < 2:
         raise IndexDecodeError("roll detector found fewer than two candidate slots")
     cell_end = cell_start + candidate_slot_count
-    boundaries = [
-        make_boundary(global_index, output_index)
-        for output_index, global_index in enumerate(range(cell_start, cell_end + 1))
-    ]
+    boundaries = [make_boundary(global_index, output_index) for output_index, global_index in enumerate(range(cell_start, cell_end + 1))]
 
     # Content can suggest where photographed frames stop, but it can never
     # define slot geometry.  A content island is eligible only when its end has
@@ -959,22 +858,13 @@ def detect_roll_frames(
         terminal_index = _terminal_content_run[1]
         terminal_evidence_run = terminal_boundary.evidence_run
         candidate_ends = [terminal_index]
-        if (
-            terminal_evidence_run is not None
-            and terminal_evidence_run[1] - terminal_evidence_run[0] > 12
-        ):
+        if terminal_evidence_run is not None and terminal_evidence_run[1] - terminal_evidence_run[0] > 12:
             candidate_ends = [
                 index
                 for index in range(terminal_index, cell_end + 1)
-                if terminal_evidence_run[0]
-                <= int(all_positions[index])
-                < terminal_evidence_run[1]
+                if terminal_evidence_run[0] <= int(all_positions[index]) < terminal_evidence_run[1]
             ]
-        content_end_candidates = tuple(
-            index - cell_start
-            for index in candidate_ends
-            if 1 <= index - cell_start <= candidate_slot_count
-        )
+        content_end_candidates = tuple(index - cell_start for index in candidate_ends if 1 <= index - cell_start <= candidate_slot_count)
         alignment_end = terminal_index
     else:
         alignment_end = min(
@@ -984,9 +874,7 @@ def detect_roll_frames(
     alignment_end = max(cell_start + 2, alignment_end)
     fitted_theoretical = theoretical[cell_start : alignment_end + 1]
     fitted_positions = all_positions[cell_start : alignment_end + 1]
-    fitted_in_raster = fitted_positions[
-        (fitted_positions >= 0) & (fitted_positions < len(evidence))
-    ]
+    fitted_in_raster = fitted_positions[(fitted_positions >= 0) & (fitted_positions < len(evidence))]
     if len(fitted_in_raster) < 3:
         raise IndexDecodeError("roll detector has too few aligned in-raster boundaries")
 
@@ -997,33 +885,22 @@ def detect_roll_frames(
     alternative_score = 0.0
     for candidate_pitch in np.arange(pitch - 1.5, pitch + 1.501, 0.05):
         for offset in np.arange(-10.0, 10.001, 0.25):
-            candidate = np.floor(
-                fitted_theoretical[0]
-                + offset
-                + np.arange(len(fitted_theoretical)) * candidate_pitch
-                + 0.5
-            ).astype(np.int64)
+            candidate = np.floor(fitted_theoretical[0] + offset + np.arange(len(fitted_theoretical)) * candidate_pitch + 0.5).astype(
+                np.int64
+            )
             if candidate[0] < 0 or candidate[-1] >= len(evidence):
                 continue
             rms = float(np.sqrt(np.mean(np.square(candidate - fitted_positions))))
             if rms >= 4.0:
-                alternative_score = max(
-                    alternative_score, float(evidence[candidate].mean())
-                )
-    lattice_margin = (
-        (lattice_score - alternative_score) / lattice_score
-        if lattice_score > 0
-        else 0.0
-    )
+                alternative_score = max(alternative_score, float(evidence[candidate].mean()))
+    lattice_margin = (lattice_score - alternative_score) / lattice_score if lattice_score > 0 else 0.0
 
     if len(boundaries) < 3:
         raise IndexDecodeError("roll detector found fewer than two frame intervals")
     alignment_boundary_count = alignment_end - cell_start + 1
     alignment_boundaries = boundaries[:alignment_boundary_count]
     if sum(item.support == "direct" for item in alignment_boundaries) < 3:
-        raise IndexDecodeError(
-            "roll detector found insufficient distinct physical gaps"
-        )
+        raise IndexDecodeError("roll detector found insufficient distinct physical gaps")
 
     intervals: list[FrameInterval] = []
     for index, (start, end) in enumerate(zip(boundaries, boundaries[1:])):
@@ -1055,21 +932,10 @@ def detect_roll_frames(
             )
         )
 
-    supported_alignment_boundaries = [
-        item for item in alignment_boundaries if boundary_is_supported(item)
-    ]
-    boundary_evidence = np.asarray(
-        [item.evidence for item in supported_alignment_boundaries], dtype=np.float64
-    )
-    direct_fraction = sum(
-        item.support == "direct" for item in alignment_boundaries[:-1]
-    ) / max(1, len(alignment_boundaries) - 1)
-    if (
-        lattice_score >= 0.65
-        and lattice_margin >= 0.08
-        and direct_fraction >= 0.80
-        and float(boundary_evidence.min()) >= 0.40
-    ):
+    supported_alignment_boundaries = [item for item in alignment_boundaries if boundary_is_supported(item)]
+    boundary_evidence = np.asarray([item.evidence for item in supported_alignment_boundaries], dtype=np.float64)
+    direct_fraction = sum(item.support == "direct" for item in alignment_boundaries[:-1]) / max(1, len(alignment_boundaries) - 1)
+    if lattice_score >= 0.65 and lattice_margin >= 0.08 and direct_fraction >= 0.80 and float(boundary_evidence.min()) >= 0.40:
         confidence = "high"
     elif lattice_score >= 0.45 and direct_fraction >= 0.60:
         confidence = "medium"
@@ -1082,15 +948,10 @@ def detect_roll_frames(
         expected_frame_count_matches = expected_frame_count in content_end_candidates
         if expected_frame_count_matches:
             warnings.append(
-                f"expected frame count {expected_frame_count} is informational; "
-                f"it did not alter the {candidate_slot_count}-slot geometry"
+                f"expected frame count {expected_frame_count} is informational; it did not alter the {candidate_slot_count}-slot geometry"
             )
         else:
-            advisory = (
-                ", ".join(str(item) for item in content_end_candidates)
-                if content_end_candidates
-                else "none"
-            )
+            advisory = ", ".join(str(item) for item in content_end_candidates) if content_end_candidates else "none"
             warnings.append(
                 f"expected frame count {expected_frame_count} is informational and "
                 f"does not match advisory content ends [{advisory}]; geometry "
@@ -1135,9 +996,7 @@ def detect_live_boundaries(
 ) -> list[int]:
     """Compatibility wrapper returning the N frame starts, not N+1 gaps."""
 
-    return detect_roll_frames(
-        rgb16, known, nominal_frame_rows=nominal_frame_rows
-    ).frame_starts
+    return detect_roll_frames(rgb16, known, nominal_frame_rows=nominal_frame_rows).frame_starts
 
 
 def derive_transport_mapping(
@@ -1167,23 +1026,14 @@ def derive_transport_mapping(
 
     direct: list[tuple[GapBoundary, TransportRecord]] = []
     for boundary in frame_boundaries:
-        if (
-            boundary.support != "direct"
-            or boundary.evidence_run is None
-            or boundary.manual_review
-        ):
+        if boundary.support != "direct" or boundary.evidence_run is None or boundary.manual_review:
             continue
         lookup_row = boundary.evidence_run[1]
         if not 0 <= lookup_row < len(records):
-            raise IndexDecodeError(
-                f"transport lookup row {lookup_row} for frame "
-                f"{boundary.index + 1} is outside the live 0x8e table"
-            )
+            raise IndexDecodeError(f"transport lookup row {lookup_row} for frame {boundary.index + 1} is outside the live 0x8e table")
         direct.append((boundary, records[lookup_row]))
     if len(direct) < 3:
-        raise IndexDecodeError(
-            "transport mapping requires at least three direct physical gaps"
-        )
+        raise IndexDecodeError("transport mapping requires at least three direct physical gaps")
 
     x = np.asarray([item.output_row for item, _record in direct], dtype=np.float64)
     y = np.asarray([record.native_origin for _item, record in direct], dtype=np.float64)
@@ -1191,8 +1041,7 @@ def derive_transport_mapping(
     intercept, scale = np.linalg.lstsq(design, y, rcond=None)[0]
     if not minimum_scale <= scale <= maximum_scale:
         raise IndexDecodeError(
-            f"transport mapping scale {scale:.6f} is outside "
-            f"{minimum_scale:.1f}..{maximum_scale:.1f} native units per preview row"
+            f"transport mapping scale {scale:.6f} is outside {minimum_scale:.1f}..{maximum_scale:.1f} native units per preview row"
         )
     residual_rows = (design @ np.asarray((intercept, scale)) - y) / scale
     anchor_mae = float(np.mean(np.abs(residual_rows)))
@@ -1222,10 +1071,7 @@ def derive_transport_mapping(
             start = max(0, centre + 1)
             end = min(len(records), centre + 8)
             if start >= end:
-                raise IndexDecodeError(
-                    f"transport candidate range for frame {frame} is outside "
-                    "the live 0x8e table"
-                )
+                raise IndexDecodeError(f"transport candidate range for frame {frame} is outside the live 0x8e table")
             record = min(
                 records[start:end],
                 key=lambda item: abs(item.native_origin - prediction),
@@ -1252,10 +1098,7 @@ def derive_transport_mapping(
             )
         )
 
-    if any(
-        first.native_origin >= second.native_origin
-        for first, second in zip(origins, origins[1:])
-    ):
+    if any(first.native_origin >= second.native_origin for first, second in zip(origins, origins[1:])):
         raise IndexDecodeError("transport-derived frame origins are not increasing")
     return TransportMapping(
         record_count=len(records),
@@ -1285,9 +1128,7 @@ def detection_diagnostics(starts: Sequence[int], nominal_frame_rows: int) -> dic
     fitted = values[0] + np.arange(len(values)) * pitch
     residuals = values - fitted
     mad = float(np.median(np.abs(spacings - pitch)))
-    confidence = (
-        "provisional-medium" if mad <= max(2.0, nominal_frame_rows * 0.04) else "low"
-    )
+    confidence = "provisional-medium" if mad <= max(2.0, nominal_frame_rows * 0.04) else "low"
     return {
         "frame_count": int(len(values)),
         "origins_output_rows": [int(value) for value in starts],

@@ -95,25 +95,19 @@ DYNAMIC_WINDOW_GROUPS = (
     (556, 557, 558, 559),
     (581, 582, 583, 584),
 )
-DYNAMIC_WINDOW_SEQUENCES = tuple(
-    sequence for group in DYNAMIC_WINDOW_GROUPS for sequence in group
-)
+DYNAMIC_WINDOW_SEQUENCES = tuple(sequence for group in DYNAMIC_WINDOW_GROUPS for sequence in group)
 METER_GET_WINDOW_GROUPS = (
     (518, 519, 520, 521),
     (544, 545, 546, 547),
     (570, 571, 572, 573),
 )
-METER_GET_WINDOW_SEQUENCES = tuple(
-    sequence for group in METER_GET_WINDOW_GROUPS for sequence in group
-)
+METER_GET_WINDOW_SEQUENCES = tuple(sequence for group in METER_GET_WINDOW_GROUPS for sequence in group)
 METER_READ_GROUPS = (
     (522, 523, 524, 525, 526),
     (548, 549, 550, 551, 552),
     (574, 575, 576, 577, 578),
 )
-METER_READ_SEQUENCES = tuple(
-    sequence for group in METER_READ_GROUPS for sequence in group
-)
+METER_READ_SEQUENCES = tuple(sequence for group in METER_READ_GROUPS for sequence in group)
 METER_GROUP_BYTES = 1_088_000
 METER_CAPTURE_BYTES = len(METER_READ_GROUPS) * METER_GROUP_BYTES
 METER_STOP_SEQUENCE = METER_READ_GROUPS[-1][-1]
@@ -192,20 +186,10 @@ class LiveFrameSelection:
             "table_sha256": self.table_sha256,
             "roll_identity": {
                 "reviewed_fingerprint_sha256": self.reviewed_fingerprint_sha256,
-                "fresh_fingerprint_sha256": (
-                    None
-                    if self.fresh_fingerprint is None
-                    else self.fresh_fingerprint.binding_sha256
-                ),
-                "comparison": (
-                    None
-                    if self.fingerprint_comparison is None
-                    else self.fingerprint_comparison.to_payload()
-                ),
+                "fresh_fingerprint_sha256": (None if self.fresh_fingerprint is None else self.fresh_fingerprint.binding_sha256),
+                "comparison": (None if self.fingerprint_comparison is None else self.fingerprint_comparison.to_payload()),
                 "selected_slot_comparison": (
-                    None
-                    if self.selected_fingerprint_comparison is None
-                    else self.selected_fingerprint_comparison.to_payload()
+                    None if self.selected_fingerprint_comparison is None else self.selected_fingerprint_comparison.to_payload()
                 ),
             },
             "geometry": {
@@ -303,9 +287,7 @@ class CountedBulkInEndpoint:
             or not hasattr(self._backend, "lib")
             or not hasattr(self._backend.lib, "libusb_bulk_transfer")
         ):
-            raise ProtocolError(
-                "active PyUSB backend cannot report partial bulk-transfer counts"
-            )
+            raise ProtocolError("active PyUSB backend cannot report partial bulk-transfer counts")
         self._buffers: dict[int, bytearray] = {}
 
     def read(self, size: int, timeout: int | None = None) -> bytes:
@@ -323,8 +305,7 @@ class CountedBulkInEndpoint:
         if result == 0:
             return bytes(memoryview(buffer)[: transferred.value])
         raise CountedBulkReadError(
-            f"libusb bulk read failed with code {result} after "
-            f"{transferred.value} bytes",
+            f"libusb bulk read failed with code {result} after {transferred.value} bytes",
             backend_error_code=result,
             transferred=transferred.value,
         )
@@ -349,10 +330,7 @@ def _write_exact(endpoint: Any, payload: bytes, timeout_ms: int) -> None:
 
 
 def _is_pipe_error(error: Exception) -> bool:
-    return (
-        getattr(error, "errno", None) in (errno.EPIPE, 32)
-        or "pipe" in str(error).lower()
-    )
+    return getattr(error, "errno", None) in (errno.EPIPE, 32) or "pipe" in str(error).lower()
 
 
 def _read_with_one_stall_recovery(
@@ -364,23 +342,17 @@ def _read_with_one_stall_recovery(
         return bytes(endpoint.read(size, timeout=timeout_ms)), 0
     except Exception as error:
         if not _is_pipe_error(error):
-            raise DesynchronizedProtocolError(
-                f"bulk read failed before command status: {error}"
-            ) from error
+            raise DesynchronizedProtocolError(f"bulk read failed before command status: {error}") from error
         transferred = getattr(error, "transferred", None)
         if transferred != 0:
             detail = "unknown" if transferred is None else str(transferred)
-            raise DesynchronizedProtocolError(
-                f"PIPE after {detail} transferred bytes; refusing an ambiguous retry"
-            ) from error
+            raise DesynchronizedProtocolError(f"PIPE after {detail} transferred bytes; refusing an ambiguous retry") from error
         endpoint.clear_halt()
         # Only a counted zero-byte PIPE proves the data phase was untouched.
         try:
             return bytes(endpoint.read(size, timeout=timeout_ms)), 1
         except Exception as retry_error:
-            raise DesynchronizedProtocolError(
-                f"bulk read failed after zero-byte PIPE recovery: {retry_error}"
-            ) from retry_error
+            raise DesynchronizedProtocolError(f"bulk read failed after zero-byte PIPE recovery: {retry_error}") from retry_error
 
 
 def perform_transaction(
@@ -397,8 +369,7 @@ def perform_transaction(
             return _read_with_one_stall_recovery(ep_in, size, data_timeout_ms)
         except DesynchronizedProtocolError as error:
             raise DesynchronizedProtocolError(
-                f"command {entry['seq']} {entry.get('name')} CDB {entry['cdb']} "
-                f"during {stage}: {error}"
+                f"command {entry['seq']} {entry.get('name')} CDB {entry['cdb']} during {stage}: {error}"
             ) from error
 
     _write_exact(ep_out, cdb, 10_000)
@@ -407,14 +378,9 @@ def perform_transaction(
     try:
         phase_raw, phase_stalls = _read_with_one_stall_recovery(ep_in, 1, 30_000)
     except DesynchronizedProtocolError as error:
-        raise DesynchronizedProtocolError(
-            f"command {entry['seq']} {entry.get('name')} CDB {entry['cdb']} "
-            f"during phase: {error}"
-        ) from error
+        raise DesynchronizedProtocolError(f"command {entry['seq']} {entry.get('name')} CDB {entry['cdb']} during phase: {error}") from error
     if len(phase_raw) != 1:
-        raise DesynchronizedProtocolError(
-            f"command {entry['seq']}: phase length {len(phase_raw)} != 1"
-        )
+        raise DesynchronizedProtocolError(f"command {entry['seq']}: phase length {len(phase_raw)} != 1")
     phase = phase_raw[0]
     payload = b""
     data_stalls = 0
@@ -425,16 +391,10 @@ def perform_transaction(
     elif phase == 0x03:
         request_len = entry.get("request_len", 0)
         if request_len <= 0:
-            raise DesynchronizedProtocolError(
-                f"command {entry['seq']}: missing data-in request length"
-            )
+            raise DesynchronizedProtocolError(f"command {entry['seq']}: missing data-in request length")
         request_parts = entry.get("request_parts") or [request_len]
-        if sum(request_parts) != request_len or any(
-            part <= 0 for part in request_parts
-        ):
-            raise DesynchronizedProtocolError(
-                f"command {entry['seq']}: invalid data-in transfer parts {request_parts}"
-            )
+        if sum(request_parts) != request_len or any(part <= 0 for part in request_parts):
+            raise DesynchronizedProtocolError(f"command {entry['seq']}: invalid data-in transfer parts {request_parts}")
         payload_parts = []
         total_received = 0
         for part_index, part_len in enumerate(request_parts):
@@ -442,14 +402,12 @@ def perform_transaction(
             while remaining:
                 part, part_stalls = read_stage(
                     remaining,
-                    f"data part {part_index + 1}/{len(request_parts)} "
-                    f"after {total_received} of {request_len} bytes",
+                    f"data part {part_index + 1}/{len(request_parts)} after {total_received} of {request_len} bytes",
                 )
                 data_stalls += part_stalls
                 if not part:
                     raise DesynchronizedProtocolError(
-                        f"command {entry['seq']}: zero-byte data transfer with "
-                        f"{remaining} bytes still declared"
+                        f"command {entry['seq']}: zero-byte data transfer with {remaining} bytes still declared"
                     )
                 payload_parts.append(part)
                 remaining -= len(part)
@@ -464,9 +422,7 @@ def perform_transaction(
                 # confirmed there were no additional 42 bytes.
         payload = b"".join(payload_parts)
     elif phase not in (0x00, 0x01, 0x04):
-        raise DesynchronizedProtocolError(
-            f"command {entry['seq']}: unknown phase 0x{phase:02x}"
-        )
+        raise DesynchronizedProtocolError(f"command {entry['seq']}: unknown phase 0x{phase:02x}")
 
     # A complete data phase is followed by Nikon's explicit status trigger.
     _write_exact(ep_out, b"\x06", 10_000)
@@ -474,13 +430,10 @@ def perform_transaction(
         status, status_stalls = _read_with_one_stall_recovery(ep_in, 8, 15_000)
     except DesynchronizedProtocolError as error:
         raise DesynchronizedProtocolError(
-            f"command {entry['seq']} {entry.get('name')} CDB {entry['cdb']} "
-            f"during status: {error}"
+            f"command {entry['seq']} {entry.get('name')} CDB {entry['cdb']} during status: {error}"
         ) from error
     if len(status) != 8:
-        raise DesynchronizedProtocolError(
-            f"command {entry['seq']}: status length {len(status)} != 8"
-        )
+        raise DesynchronizedProtocolError(f"command {entry['seq']}: status length {len(status)} != 8")
     return TransactionResult(
         phase=phase,
         payload=payload,
@@ -514,9 +467,7 @@ def validate_plan(plan: list[dict], manifest: dict | None = None) -> dict:
     for entry in plan:
         cdb = bytes.fromhex(entry.get("cdb", ""))
         if not cdb or cdb[0] not in allowed_opcodes:
-            raise ProtocolError(
-                f"command {entry.get('seq')}: disallowed CDB {entry.get('cdb')}"
-            )
+            raise ProtocolError(f"command {entry.get('seq')}: disallowed CDB {entry.get('cdb')}")
     target = plan[-1]
     if target.get("role") != "fine-rgbi4-template":
         raise ProtocolError("last replay entry is not the RGBI4x template")
@@ -530,9 +481,7 @@ def validate_plan(plan: list[dict], manifest: dict | None = None) -> dict:
     fine_scans = [
         entry
         for entry in plan
-        if entry.get("name") == "SCAN"
-        and entry.get("data_out") == "09010203"
-        and entry.get("cdb") == "1b0000000400"
+        if entry.get("name") == "SCAN" and entry.get("data_out") == "09010203" and entry.get("cdb") == "1b0000000400"
     ]
     # Earlier 285-dpi AE scans use the same four-color SCAN payload.  The
     # true 4000-dpi fine arm is the final four-command reissue chain before
@@ -558,14 +507,10 @@ def validate_plan(plan: list[dict], manifest: dict | None = None) -> dict:
         }
         for key, expected in checks.items():
             if manifest.get(key) != expected:
-                raise ProtocolError(
-                    f"manifest {key}={manifest.get(key)!r}, expected {expected!r}"
-                )
+                raise ProtocolError(f"manifest {key}={manifest.get(key)!r}, expected {expected!r}")
         for key in ("plan_sha256", "source_pcap_sha256"):
             value = manifest.get(key, "")
-            if len(value) != 64 or any(
-                character not in "0123456789abcdef" for character in value
-            ):
+            if len(value) != 64 or any(character not in "0123456789abcdef" for character in value):
                 raise ProtocolError(f"manifest {key} is not a SHA-256 digest")
     return target
 
@@ -592,15 +537,11 @@ def _load_validated_plan(
 ) -> tuple[list[dict], dict, str]:
     plan_bytes = plan_path.read_bytes()
     plan_sha256 = hashlib.sha256(plan_bytes).hexdigest()
-    plan = [
-        json.loads(line) for line in plan_bytes.decode("utf-8").splitlines() if line
-    ]
+    plan = [json.loads(line) for line in plan_bytes.decode("utf-8").splitlines() if line]
     manifest = json.loads(manifest_path.read_text())
     validate_plan(plan, manifest)
     if plan_sha256 != manifest["plan_sha256"]:
-        raise ProtocolError(
-            f"plan SHA-256 {plan_sha256} != manifest {manifest['plan_sha256']}"
-        )
+        raise ProtocolError(f"plan SHA-256 {plan_sha256} != manifest {manifest['plan_sha256']}")
     return plan, manifest, plan_sha256
 
 
@@ -610,9 +551,7 @@ def _entry(plan: list[dict], sequence: int) -> dict:
     except IndexError as error:
         raise ProtocolError(f"plan is missing sequence {sequence}") from error
     if entry.get("seq") != sequence:
-        raise ProtocolError(
-            f"plan position {sequence} contains sequence {entry.get('seq')!r}"
-        )
+        raise ProtocolError(f"plan position {sequence} contains sequence {entry.get('seq')!r}")
     return entry
 
 
@@ -654,14 +593,10 @@ def _window_semantic(
 ) -> list[object]:
     raw = entry.get("data_out") if code == "S" else entry.get("expected_data_in")
     if not isinstance(raw, str):
-        raise ProtocolError(
-            f"continuation {code} command {entry.get('seq')} has no window payload"
-        )
+        raise ProtocolError(f"continuation {code} command {entry.get('seq')} has no window payload")
     window = decode_window_block(bytes.fromhex(raw))
     if window is None:
-        raise ProtocolError(
-            f"continuation {code} command {entry.get('seq')} has a malformed window"
-        )
+        raise ProtocolError(f"continuation {code} command {entry.get('seq')} has a malformed window")
     return [
         code,
         window["color_id"],
@@ -688,22 +623,14 @@ def _require_semantic_match(
     step_index: int,
 ) -> None:
     if len(actual) != len(expected):
-        raise ProtocolError(
-            f"continuation step {step_index} field count changed"
-        )
+        raise ProtocolError(f"continuation step {step_index} field count changed")
     for field_index, (observed, required) in enumerate(zip(actual, expected)):
         if required in ("$Y", "$FOCUS", "$EXPOSURE"):
             if isinstance(observed, bool) or not isinstance(observed, int):
-                raise ProtocolError(
-                    f"continuation step {step_index} dynamic field "
-                    f"{field_index} is not an integer"
-                )
+                raise ProtocolError(f"continuation step {step_index} dynamic field {field_index} is not an integer")
             continue
         if observed != required:
-            raise ProtocolError(
-                f"continuation step {step_index} field {field_index} is "
-                f"{observed!r}, expected {required!r}"
-            )
+            raise ProtocolError(f"continuation step {step_index} field {field_index} is {observed!r}, expected {required!r}")
 
 
 def compile_continuation_steps(
@@ -723,9 +650,7 @@ def compile_continuation_steps(
     raw_steps = continuation_plan["trace_equivalence"]["semantic_steps"]
     groups = _continuation_template_groups(plan)
     if len(groups) != 89 or len(raw_steps) != len(groups):
-        raise ProtocolError(
-            f"continuation compiler produced {len(groups)} steps, expected 89"
-        )
+        raise ProtocolError(f"continuation compiler produced {len(groups)} steps, expected 89")
 
     compiled: list[ExecutableContinuationStep] = []
     window_origins: set[int] = set()
@@ -735,31 +660,21 @@ def compile_continuation_steps(
         start=1,
     ):
         if not isinstance(raw_step, list) or not raw_step:
-            raise ProtocolError(
-                f"continuation semantic step {step_index} is malformed"
-            )
+            raise ProtocolError(f"continuation semantic step {step_index} is malformed")
         required_step = cast(list[object], raw_step)
         code = raw_step[0]
         if not isinstance(code, str):
-            raise ProtocolError(
-                f"continuation semantic step {step_index} has no code"
-            )
+            raise ProtocolError(f"continuation semantic step {step_index} has no code")
         entry = entries[0]
         if code == "R":
             if any(item.get("name") != "TEST_UNIT_READY" for item in entries):
-                raise ProtocolError(
-                    f"continuation step {step_index} is not a ready group"
-                )
+                raise ProtocolError(f"continuation step {step_index} is not a ready group")
             if entries[-1].get("expected_sense") != "000000":
-                raise ProtocolError(
-                    f"continuation ready step {step_index} does not end ready"
-                )
+                raise ProtocolError(f"continuation ready step {step_index} does not end ready")
             actual = ["R"]
         elif code == "A":
             if entry.get("name") != "VENDOR_E0:AUTOFOCUS_EXEC":
-                raise ProtocolError(
-                    f"continuation step {step_index} is not autofocus"
-                )
+                raise ProtocolError(f"continuation step {step_index} is not autofocus")
             payload = bytes.fromhex(entry.get("data_out", ""))
             if len(payload) != 9 or payload[0] != 0:
                 raise ProtocolError("continuation autofocus payload is malformed")
@@ -773,43 +688,31 @@ def compile_continuation_steps(
             actual = ["X"] if entry.get("name") == "EXECUTE" else ["invalid"]
         elif code == "F":
             if entry.get("name") != "VENDOR_E1:READ_FOCUS":
-                raise ProtocolError(
-                    f"continuation step {step_index} is not focus readback"
-                )
+                raise ProtocolError(f"continuation step {step_index} is not focus readback")
             payload = bytes.fromhex(entry.get("expected_data_in", ""))
             if len(payload) != 9:
                 raise ProtocolError("continuation focus readback is malformed")
             actual = ["F", int.from_bytes(payload[4:6], "big")]
         elif code == "Q":
             if entry.get("cdb") != "28009300000100000c80":
-                raise ProtocolError(
-                    f"continuation step {step_index} is not vendor 0x93 READ"
-                )
+                raise ProtocolError(f"continuation step {step_index} is not vendor 0x93 READ")
             actual = ["Q", entry.get("expected_data_in")]
         elif code in ("S", "G"):
             required_name = "SET_WINDOW" if code == "S" else "GET_WINDOW:"
             if not str(entry.get("name", "")).startswith(required_name):
-                raise ProtocolError(
-                    f"continuation step {step_index} is not a {code} window"
-                )
+                raise ProtocolError(f"continuation step {step_index} is not a {code} window")
             actual = _window_semantic(code, entry)
             window_origin = actual[5]
             if isinstance(window_origin, bool) or not isinstance(window_origin, int):
-                raise ProtocolError(
-                    f"continuation step {step_index} has no integer window origin"
-                )
+                raise ProtocolError(f"continuation step {step_index} has no integer window origin")
             window_origins.add(window_origin)
         elif code == "N":
             if entry.get("name") != "SCAN":
-                raise ProtocolError(
-                    f"continuation step {step_index} is not SCAN"
-                )
+                raise ProtocolError(f"continuation step {step_index} is not SCAN")
             actual = ["N", entry.get("expected_sense"), entry.get("data_out")]
         elif code == "V":
             if not str(entry.get("cdb", "")).startswith("280087"):
-                raise ProtocolError(
-                    f"continuation step {step_index} is not vendor 0x87 READ"
-                )
+                raise ProtocolError(f"continuation step {step_index} is not vendor 0x87 READ")
             actual = [
                 "V",
                 entry.get("request_len"),
@@ -817,14 +720,10 @@ def compile_continuation_steps(
             ]
         elif code == "M":
             if entry.get("name") != "READ":
-                raise ProtocolError(
-                    f"continuation step {step_index} is not meter READ"
-                )
+                raise ProtocolError(f"continuation step {step_index} is not meter READ")
             actual = ["M", entry.get("cdb")]
         else:
-            raise ProtocolError(
-                f"continuation step {step_index} has unsupported code {code!r}"
-            )
+            raise ProtocolError(f"continuation step {step_index} has unsupported code {code!r}")
         _require_semantic_match(actual, required_step, step_index=step_index)
         compiled.append(ExecutableContinuationStep(code, entries))
 
@@ -832,18 +731,12 @@ def compile_continuation_steps(
         raise ProtocolError("continuation dynamic frame origin is inconsistent")
     native_origin = next(iter(window_origins))
     if autofocus_y != native_origin + FINE_NATIVE_HEIGHT // 2:
-        raise ProtocolError(
-            "continuation autofocus is not centered on the bound frame"
-        )
+        raise ProtocolError("continuation autofocus is not centered on the bound frame")
     forbidden = {"RESERVE_UNIT", "RELEASE_UNIT", "VENDOR_E0:EJECT"}
     for step in compiled:
         for entry in step.entries:
-            if entry.get("name") in forbidden or (
-                entry.get("name") == "SEND" and entry.get("cdb", "").startswith("2a008f")
-            ):
-                raise ProtocolError(
-                    "continuation contains a forbidden session-level command"
-                )
+            if entry.get("name") in forbidden or (entry.get("name") == "SEND" and entry.get("cdb", "").startswith("2a008f")):
+                raise ProtocolError("continuation contains a forbidden session-level command")
     return tuple(compiled)
 
 
@@ -857,16 +750,12 @@ def _derive_index_geometry(plan: list[dict]) -> IndexGeometry:
             continue
         decoded = decode_window_block(bytes.fromhex(entry["data_out"]))
         if decoded is None:
-            raise ProtocolError(
-                f"command {entry.get('seq')}: malformed SET_WINDOW payload"
-            )
+            raise ProtocolError(f"command {entry.get('seq')}: malformed SET_WINDOW payload")
         all_resolutions.append(decoded["resy"])
     for sequence in PREVIEW_SET_WINDOW_SEQUENCES:
         decoded = decode_window_block(bytes.fromhex(_entry(plan, sequence)["data_out"]))
         if decoded is None:
-            raise ProtocolError(
-                f"command {sequence}: malformed preview SET_WINDOW payload"
-            )
+            raise ProtocolError(f"command {sequence}: malformed preview SET_WINDOW payload")
         windows.append(decoded)
 
     if [window["color_id"] for window in windows] != [1, 2, 3]:
@@ -881,9 +770,7 @@ def _derive_index_geometry(plan: list[dict]) -> IndexGeometry:
         "height",
         "bit_depth",
     )
-    if any(
-        any(window[field] != first[field] for field in shared) for window in windows[1:]
-    ):
+    if any(any(window[field] != first[field] for field in shared) for window in windows[1:]):
         raise ProtocolError("preview SET_WINDOW geometry is inconsistent")
     if (
         first["resx"] != 97
@@ -898,16 +785,11 @@ def _derive_index_geometry(plan: list[dict]) -> IndexGeometry:
 
     native_resolution = max(all_resolutions, default=0)
     if native_resolution != 4_000:
-        raise ProtocolError(
-            f"plan native resolution {native_resolution}, expected 4000"
-        )
+        raise ProtocolError(f"plan native resolution {native_resolution}, expected 4000")
     pitch = native_resolution // first["resy"]
     width = first["width"] // pitch
     height = first["height"] // pitch
-    expected_stream_bytes = sum(
-        _entry(plan, sequence).get("request_len", 0)
-        for sequence in PREVIEW_READ_SEQUENCES
-    )
+    expected_stream_bytes = sum(_entry(plan, sequence).get("request_len", 0) for sequence in PREVIEW_READ_SEQUENCES)
     if (
         pitch != 41
         or width != 96
@@ -916,9 +798,7 @@ def _derive_index_geometry(plan: list[dict]) -> IndexGeometry:
         or height % 2
         or (height // 2) * 2_048 != expected_stream_bytes
     ):
-        raise ProtocolError(
-            "preview stream geometry does not match its READ allocation"
-        )
+        raise ProtocolError("preview stream geometry does not match its READ allocation")
     return IndexGeometry(
         requested_resolution=first["resy"],
         native_resolution=native_resolution,
@@ -947,9 +827,7 @@ def _derive_live_frame_selection(
 
     geometry = _derive_index_geometry(plan)
     validated_table, usable_rows = validate_live_0x8e_bytes(table_data, geometry.height)
-    rgb16, known, decode_report = decode_full_index_bytes(
-        preview_data, geometry, usable_rows=usable_rows
-    )
+    rgb16, known, decode_report = decode_full_index_bytes(preview_data, geometry, usable_rows=usable_rows)
     detection = detect_roll_frames(
         rgb16,
         known,
@@ -957,13 +835,8 @@ def _derive_live_frame_selection(
         expected_frame_count=expected_frame_count,
     )
     if detection.confidence != "high":
-        raise ProtocolError(
-            f"roll boundary lattice confidence is {detection.confidence!r}; "
-            "unattended frame binding requires 'high'"
-        )
-    records = parse_live_transport_records_bytes(
-        validated_table, maximum_rows=geometry.height
-    )
+        raise ProtocolError(f"roll boundary lattice confidence is {detection.confidence!r}; unattended frame binding requires 'high'")
+    records = parse_live_transport_records_bytes(validated_table, maximum_rows=geometry.height)
     mapping = derive_transport_mapping(
         detection.boundaries,
         len(detection.intervals),
@@ -974,13 +847,8 @@ def _derive_live_frame_selection(
     if reviewed_fingerprint is not None:
         fresh_fingerprint = build_reviewed_roll_fingerprint(
             rgb16,
-            frame_intervals=tuple(
-                (interval.start_row, interval.end_row)
-                for interval in detection.intervals
-            ),
-            frame_native_origins=tuple(
-                origin.native_origin for origin in mapping.origins
-            ),
+            frame_intervals=tuple((interval.start_row, interval.end_row) for interval in detection.intervals),
+            frame_native_origins=tuple(origin.native_origin for origin in mapping.origins),
             source_preview_sha256=hashlib.sha256(preview_data).hexdigest(),
             source_table_sha256=hashlib.sha256(validated_table).hexdigest(),
         )
@@ -989,15 +857,10 @@ def _derive_live_frame_selection(
             fresh_fingerprint,
         )
         if not fingerprint_comparison.matches:
-            raise ProtocolError(
-                "fresh live index does not match the reviewed roll fingerprint: "
-                f"{fingerprint_comparison.reason}"
-            )
+            raise ProtocolError(f"fresh live index does not match the reviewed roll fingerprint: {fingerprint_comparison.reason}")
     frame_count = len(mapping.origins)
     if not 1 <= frame <= frame_count:
-        raise ProtocolError(
-            f"requested frame {frame} is outside detected roll 1..{frame_count}"
-        )
+        raise ProtocolError(f"requested frame {frame} is outside detected roll 1..{frame_count}")
     selected_fingerprint_comparison: SelectedRollFingerprintComparison | None = None
     if reviewed_fingerprint is not None and fresh_fingerprint is not None:
         selected_fingerprint_comparison = compare_selected_roll_fingerprint(
@@ -1007,20 +870,13 @@ def _derive_live_frame_selection(
         )
         if not selected_fingerprint_comparison.matches:
             raise ProtocolError(
-                f"selected frame {frame} does not match its reviewed visual "
-                f"fingerprint: {selected_fingerprint_comparison.reason}"
+                f"selected frame {frame} does not match its reviewed visual fingerprint: {selected_fingerprint_comparison.reason}"
             )
     base_selected = mapping.origins[frame - 1]
     if base_selected.frame != frame:
         raise ProtocolError("transport mapping frame order is inconsistent")
-    if (
-        (not base_selected.automatic or base_selected.manual_review)
-        and not manual_review_approved
-    ):
-        raise ProtocolError(
-            f"frame {frame} transport origin requires manual review; "
-            "refusing an unattended fine scan"
-        )
+    if (not base_selected.automatic or base_selected.manual_review) and not manual_review_approved:
+        raise ProtocolError(f"frame {frame} transport origin requires manual review; refusing an unattended fine scan")
     mapping, selected = apply_boundary_offset(
         mapping,
         records,
@@ -1041,11 +897,7 @@ def _derive_live_frame_selection(
         preview_sha256=hashlib.sha256(preview_data).hexdigest(),
         table_sha256=hashlib.sha256(validated_table).hexdigest(),
         decode_report=decode_report,
-        reviewed_fingerprint_sha256=(
-            None
-            if reviewed_fingerprint is None
-            else reviewed_fingerprint.binding_sha256
-        ),
+        reviewed_fingerprint_sha256=(None if reviewed_fingerprint is None else reviewed_fingerprint.binding_sha256),
         fresh_fingerprint=fresh_fingerprint,
         fingerprint_comparison=fingerprint_comparison,
         selected_fingerprint_comparison=selected_fingerprint_comparison,
@@ -1090,10 +942,7 @@ def _derive_live_batch_selections(
             slot=spec.slot,
         )
         if not selected_comparison.matches:
-            raise ProtocolError(
-                f"selected frame {spec.slot} does not match its reviewed visual "
-                f"fingerprint: {selected_comparison.reason}"
-            )
+            raise ProtocolError(f"selected frame {spec.slot} does not match its reviewed visual fingerprint: {selected_comparison.reason}")
         selected_fingerprint_comparisons[spec.slot] = selected_comparison
     validated_table, _usable_rows = validate_live_0x8e_bytes(
         table_data,
@@ -1107,17 +956,11 @@ def _derive_live_batch_selections(
         context.mapping,
         records,
         tuple((spec.slot, spec.boundary_offset_rows) for spec in frames),
-        approved_manual_slots=frozenset(
-            spec.slot
-            for spec in frames
-            if spec.manual_review_approval is not None
-        ),
+        approved_manual_slots=frozenset(spec.slot for spec in frames if spec.manual_review_approval is not None),
     )
     for origin in combined.origins[:FRAME_TABLE_SEND_RECORDS]:
         if origin.native_origin + FINE_NATIVE_HEIGHT > context.geometry.native_height:
-            raise ProtocolError(
-                f"frame {origin.frame} fine window exceeds native transport height"
-            )
+            raise ProtocolError(f"frame {origin.frame} fine window exceeds native transport height")
 
     selections = tuple(
         LiveFrameSelection(
@@ -1137,9 +980,7 @@ def _derive_live_batch_selections(
             reviewed_fingerprint_sha256=context.reviewed_fingerprint_sha256,
             fresh_fingerprint=context.fresh_fingerprint,
             fingerprint_comparison=context.fingerprint_comparison,
-            selected_fingerprint_comparison=(
-                selected_fingerprint_comparisons[spec.slot]
-            ),
+            selected_fingerprint_comparison=(selected_fingerprint_comparisons[spec.slot]),
         )
         for spec, (base, selected) in zip(frames, resolved, strict=True)
     )
@@ -1155,9 +996,7 @@ def _validate_boundary_offset(frame: int, offset_rows: int) -> None:
         raise ProtocolError("boundary offset must be an integer row count")
     minimum = 0 if frame == 1 else -144
     if not minimum <= offset_rows <= 144:
-        raise ProtocolError(
-            f"frame {frame} boundary offset must be in {minimum}..144 rows"
-        )
+        raise ProtocolError(f"frame {frame} boundary offset must be in {minimum}..144 rows")
 
 
 def load_validated_batch_job(
@@ -1191,31 +1030,20 @@ def load_validated_batch_job(
         "session_id",
     }
     if set(payload) != expected_keys:
-        raise ProtocolError(
-            "batch job keys changed: "
-            f"expected {sorted(expected_keys)}, got {sorted(payload)}"
-        )
+        raise ProtocolError(f"batch job keys changed: expected {sorted(expected_keys)}, got {sorted(payload)}")
     for key, expected in expected_top_level.items():
         if payload.get(key) != expected:
-            raise ProtocolError(
-                f"batch job {key}={payload.get(key)!r}, expected {expected!r}"
-            )
+            raise ProtocolError(f"batch job {key}={payload.get(key)!r}, expected {expected!r}")
     session_id = payload.get("session_id")
     if (
         not isinstance(session_id, str)
         or not 1 <= len(session_id) <= 128
         or session_id[0] not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-        or any(
-            character
-            not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
-            for character in session_id
-        )
+        or any(character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for character in session_id)
     ):
         raise ProtocolError("batch job session_id is not filesystem-safe")
     try:
-        reviewed_fingerprint = ReviewedRollFingerprint.from_payload(
-            payload.get("reviewed_roll_fingerprint")
-        )
+        reviewed_fingerprint = ReviewedRollFingerprint.from_payload(payload.get("reviewed_roll_fingerprint"))
     except (TypeError, ValueError) as error:
         raise ProtocolError(f"batch reviewed roll fingerprint is invalid: {error}") from error
     raw_frames = payload.get("frames")
@@ -1241,9 +1069,7 @@ def load_validated_batch_job(
         if isinstance(slot, bool) or not isinstance(slot, int) or not 1 <= slot <= 40:
             raise ProtocolError(f"batch frame {index} has an invalid slot")
         if isinstance(offset, bool) or not isinstance(offset, int):
-            raise ProtocolError(
-                f"batch frame {index} has an invalid boundary offset"
-            )
+            raise ProtocolError(f"batch frame {index} has an invalid boundary offset")
         _validate_boundary_offset(slot, offset)
         raw_approval = raw.get("manual_review_approval")
         approval: ManualFrameApproval | None = None
@@ -1251,20 +1077,11 @@ def load_validated_batch_job(
             try:
                 approval = ManualFrameApproval.from_payload(raw_approval)
             except (TypeError, ValueError) as error:
-                raise ProtocolError(
-                    f"batch frame {index} manual review approval is invalid: {error}"
-                ) from error
+                raise ProtocolError(f"batch frame {index} manual review approval is invalid: {error}") from error
             if approval.slot != slot or approval.boundary_offset_rows != offset:
-                raise ProtocolError(
-                    f"batch frame {index} manual review approval changed frames"
-                )
-            if (
-                approval.reviewed_fingerprint_sha256
-                != reviewed_fingerprint.binding_sha256
-            ):
-                raise ProtocolError(
-                    f"batch frame {index} manual review approval belongs to another preview"
-                )
+                raise ProtocolError(f"batch frame {index} manual review approval changed frames")
+            if approval.reviewed_fingerprint_sha256 != reviewed_fingerprint.binding_sha256:
+                raise ProtocolError(f"batch frame {index} manual review approval belongs to another preview")
         expected_directory = f"frame-{slot:03d}"
         expected_paths = {
             "output": f"{expected_directory}/capture.bin",
@@ -1273,9 +1090,7 @@ def load_validated_batch_job(
         }
         for key, expected in expected_paths.items():
             if raw.get(key) != expected:
-                raise ProtocolError(
-                    f"batch frame {index} {key} must be {expected!r}"
-                )
+                raise ProtocolError(f"batch frame {index} {key} must be {expected!r}")
         frames.append(
             BatchFrameSpec(
                 slot=slot,
@@ -1321,9 +1136,7 @@ def wait_for_parent_ack(
             try:
                 payload = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-                raise SynchronizedProtocolError(
-                    f"parent ACK for slot {slot} is unreadable: {error}"
-                ) from error
+                raise SynchronizedProtocolError(f"parent ACK for slot {slot} is unreadable: {error}") from error
             expected = {
                 "ack_nonce": nonce,
                 "frame_index": frame_index,
@@ -1332,29 +1145,18 @@ def wait_for_parent_ack(
                 "slot": slot,
             }
             if not isinstance(payload, dict):
-                raise SynchronizedProtocolError(
-                    f"parent ACK for slot {slot} must be an object"
-                )
+                raise SynchronizedProtocolError(f"parent ACK for slot {slot} must be an object")
             if set(payload) != {*expected, "action"}:
-                raise SynchronizedProtocolError(
-                    f"parent ACK for slot {slot} has an unexpected schema"
-                )
+                raise SynchronizedProtocolError(f"parent ACK for slot {slot} has an unexpected schema")
             for key, required in expected.items():
                 if payload.get(key) != required:
-                    raise SynchronizedProtocolError(
-                        f"parent ACK for slot {slot} has {key}="
-                        f"{payload.get(key)!r}, expected {required!r}"
-                    )
+                    raise SynchronizedProtocolError(f"parent ACK for slot {slot} has {key}={payload.get(key)!r}, expected {required!r}")
             action = payload.get("action")
             if action not in ("continue", "stop"):
-                raise SynchronizedProtocolError(
-                    f"parent ACK for slot {slot} has invalid action {action!r}"
-                )
+                raise SynchronizedProtocolError(f"parent ACK for slot {slot} has invalid action {action!r}")
             return action
         if time.monotonic() >= deadline:
-            raise SynchronizedProtocolError(
-                f"parent ACK for slot {slot} did not arrive before timeout"
-            )
+            raise SynchronizedProtocolError(f"parent ACK for slot {slot} did not arrive before timeout")
         if poll_seconds:
             time.sleep(poll_seconds)
 
@@ -1375,18 +1177,14 @@ def apply_boundary_offset(
     """
 
     if not 1 <= frame <= len(mapping.origins):
-        raise ProtocolError(
-            f"requested frame {frame} is outside mapping 1..{len(mapping.origins)}"
-        )
+        raise ProtocolError(f"requested frame {frame} is outside mapping 1..{len(mapping.origins)}")
     _validate_boundary_offset(frame, offset_rows)
     base = mapping.origins[frame - 1]
     if base.frame != frame:
         raise ProtocolError("transport mapping frame order is inconsistent")
     resolved_row = base.lookup_row + offset_rows
     if not 0 <= resolved_row < len(records):
-        raise ProtocolError(
-            f"frame {frame} boundary offset resolves outside the live 0x8e table"
-        )
+        raise ProtocolError(f"frame {frame} boundary offset resolves outside the live 0x8e table")
     record = records[resolved_row]
     if record.row != resolved_row:
         raise ProtocolError("live 0x8e records are not indexed by preview row")
@@ -1398,11 +1196,7 @@ def apply_boundary_offset(
         code=record.code,
         selector=record.selector,
         native_origin=record.native_origin,
-        method=(
-            base.method
-            if offset_rows == 0
-            else f"{base.method}+operator-boundary-offset"
-        ),
+        method=(base.method if offset_rows == 0 else f"{base.method}+operator-boundary-offset"),
         automatic=base.automatic,
     )
     origins = list(mapping.origins)
@@ -1432,29 +1226,18 @@ def apply_batch_boundary_offsets(
         raise ProtocolError("batch boundary binding requires at least one frame")
     ordered_slots = tuple(frame for frame, _offset in frames)
     if tuple(sorted(set(ordered_slots))) != ordered_slots:
-        raise ProtocolError(
-            "batch boundary frames must be unique and strictly increasing"
-        )
+        raise ProtocolError("batch boundary frames must be unique and strictly increasing")
     original = mapping
     combined = mapping
     resolved: list[tuple[NativeFrameOrigin, NativeFrameOrigin]] = []
     for frame, offset_rows in frames:
         if not 1 <= frame <= len(original.origins):
-            raise ProtocolError(
-                f"requested frame {frame} is outside mapping "
-                f"1..{len(original.origins)}"
-            )
+            raise ProtocolError(f"requested frame {frame} is outside mapping 1..{len(original.origins)}")
         base = original.origins[frame - 1]
         if base.frame != frame:
             raise ProtocolError("transport mapping frame order is inconsistent")
-        if (
-            (not base.automatic or base.manual_review)
-            and frame not in approved_manual_slots
-        ):
-            raise ProtocolError(
-                f"frame {frame} transport origin requires manual review; "
-                "refusing an unattended batch"
-            )
+        if (not base.automatic or base.manual_review) and frame not in approved_manual_slots:
+            raise ProtocolError(f"frame {frame} transport origin requires manual review; refusing an unattended batch")
         combined, selected = apply_boundary_offset(
             combined,
             records,
@@ -1469,10 +1252,7 @@ def apply_batch_boundary_offsets(
     table_count = table[2]
     for frame in ordered_slots:
         if frame > table_count:
-            raise ProtocolError(
-                f"requested frame {frame} is outside the scanner-addressable "
-                f"table 1..{table_count}"
-            )
+            raise ProtocolError(f"requested frame {frame} is outside the scanner-addressable table 1..{table_count}")
     return combined, tuple(resolved)
 
 
@@ -1489,10 +1269,7 @@ def build_live_frame_table_payload(mapping: TransportMapping) -> bytes:
     non_addressable_reasons = {"outside-index-raster", "spacing-outlier"}
     origins = []
     for origin in mapping.origins:
-        if (
-            non_addressable_reasons.intersection(origin.review_reasons)
-            or abs(origin.affine_residual_rows) > 2.0
-        ):
+        if non_addressable_reasons.intersection(origin.review_reasons) or abs(origin.affine_residual_rows) > 2.0:
             break
         origins.append(origin)
     # This parameter page is fixed-size even though the preview exposes up to
@@ -1500,9 +1277,7 @@ def build_live_frame_table_payload(mapping: TransportMapping) -> bytes:
     # 37 records / 300 bytes. The device accepted that exact shape and rejected
     # otherwise well-formed 36-, 39-, and 40-record variants with 05/26/00.
     if len(origins) < FRAME_TABLE_SEND_RECORDS:
-        raise ProtocolError(
-            "live mapping has fewer than 37 scanner-addressable frame records"
-        )
+        raise ProtocolError("live mapping has fewer than 37 scanner-addressable frame records")
     origins = origins[:FRAME_TABLE_SEND_RECORDS]
     origins = tuple(origins)
     if len(origins) != FRAME_TABLE_SEND_RECORDS:
@@ -1514,16 +1289,9 @@ def build_live_frame_table_payload(mapping: TransportMapping) -> bytes:
             raise ProtocolError("dynamic frame table order is not consecutive")
         if origin.native_origin <= previous:
             raise ProtocolError("dynamic frame table origins are not increasing")
-        if (
-            transport_native_origin(origin.code, origin.selector)
-            != origin.native_origin
-        ):
-            raise ProtocolError(
-                f"frame {origin.frame} transport identity does not reproduce origin"
-            )
-        payload.extend(
-            struct.pack(">IHH", origin.native_origin, origin.selector, origin.code)
-        )
+        if transport_native_origin(origin.code, origin.selector) != origin.native_origin:
+            raise ProtocolError(f"frame {origin.frame} transport identity does not reproduce origin")
+        payload.extend(struct.pack(">IHH", origin.native_origin, origin.selector, origin.code))
         previous = origin.native_origin
     return bytes(payload)
 
@@ -1537,9 +1305,7 @@ def _patch_window_origin(entry: dict, native_origin: int) -> None:
     entry["data_out"] = payload.hex()
 
 
-def _bind_plan_to_live_selection(
-    plan: list[dict], selection: LiveFrameSelection
-) -> list[dict]:
+def _bind_plan_to_live_selection(plan: list[dict], selection: LiveFrameSelection) -> list[dict]:
     """Return a plan whose frame-bearing fields share one proven live origin."""
 
     validate_plan(plan)
@@ -1553,22 +1319,13 @@ def _bind_plan_to_live_selection(
     table_payload = build_live_frame_table_payload(selection.mapping)
     table_count = table_payload[2]
     if selection.frame > table_count:
-        raise ProtocolError(
-            f"requested frame {selection.frame} is outside the scanner-addressable "
-            f"table 1..{table_count}"
-        )
+        raise ProtocolError(f"requested frame {selection.frame} is outside the scanner-addressable table 1..{table_count}")
     for origin in selection.mapping.origins[:table_count]:
         if origin.native_origin + FINE_NATIVE_HEIGHT > selection.geometry.native_height:
-            raise ProtocolError(
-                f"frame {origin.frame} fine window exceeds native transport height"
-            )
+            raise ProtocolError(f"frame {origin.frame} fine window exceeds native transport height")
     table_entry = _entry(bound, FRAME_TABLE_SEND_SEQUENCE)
     table_cdb = bytearray.fromhex(table_entry.get("cdb", ""))
-    if (
-        len(table_cdb) != 10
-        or table_cdb[:6] != bytes.fromhex("2a008f000003")
-        or table_cdb[9] != 0
-    ):
+    if len(table_cdb) != 10 or table_cdb[:6] != bytes.fromhex("2a008f000003") or table_cdb[9] != 0:
         raise ProtocolError("command 174 is not the canonical SEND(0x8f)")
     table_cdb[6:9] = len(table_payload).to_bytes(3, "big")
     table_entry["cdb"] = table_cdb.hex()
@@ -1576,11 +1333,7 @@ def _bind_plan_to_live_selection(
 
     autofocus_entry = _entry(bound, AUTOFOCUS_SEQUENCE)
     autofocus = bytearray.fromhex(autofocus_entry.get("data_out", ""))
-    if (
-        len(autofocus) != 9
-        or autofocus[0] != 0
-        or int.from_bytes(autofocus[1:5], "big") != FINE_NATIVE_WIDTH // 2
-    ):
+    if len(autofocus) != 9 or autofocus[0] != 0 or int.from_bytes(autofocus[1:5], "big") != FINE_NATIVE_WIDTH // 2:
         raise ProtocolError("command 231 autofocus payload is not 00 + X + Y")
     autofocus_y = native_origin + FINE_NATIVE_HEIGHT // 2
     autofocus[5:9] = autofocus_y.to_bytes(4, "big")
@@ -1603,28 +1356,19 @@ def _bind_plan_to_live_selection(
         entry = _entry(bound, sequence)
         expected = bytearray.fromhex(entry.get("expected_data_in", ""))
         if len(expected) != 58:
-            raise ProtocolError(
-                f"command {sequence}: missing canonical GET_WINDOW response"
-            )
+            raise ProtocolError(f"command {sequence}: missing canonical GET_WINDOW response")
         expected[18:22] = native_origin.to_bytes(4, "big")
         entry["expected_data_in"] = expected.hex()
 
     # Recheck the exact values that cross the unsafe hardware boundary.
-    if (
-        len(table_payload) != FRAME_TABLE_SEND_BYTES
-        or int.from_bytes(table_cdb[6:9], "big") != FRAME_TABLE_SEND_BYTES
-    ):
+    if len(table_payload) != FRAME_TABLE_SEND_BYTES or int.from_bytes(table_cdb[6:9], "big") != FRAME_TABLE_SEND_BYTES:
         raise ProtocolError("SEND(0x8f) transfer is not the proven 300 bytes")
     if int.from_bytes(autofocus[5:9], "big") != autofocus_y:
         raise ProtocolError("dynamic autofocus Y was not bound")
     for sequence in DYNAMIC_WINDOW_SEQUENCES:
-        decoded = decode_window_block(
-            bytes.fromhex(_entry(bound, sequence)["data_out"])
-        )
+        decoded = decode_window_block(bytes.fromhex(_entry(bound, sequence)["data_out"]))
         if decoded is None or decoded["upper_left_y"] != native_origin:
-            raise ProtocolError(
-                f"command {sequence}: dynamic SET_WINDOW origin was not bound"
-            )
+            raise ProtocolError(f"command {sequence}: dynamic SET_WINDOW origin was not bound")
     return bound
 
 
@@ -1654,9 +1398,7 @@ def _write_bytes_exclusive(path: Path, payload: bytes) -> None:
     with path.open("xb") as stream:
         written = stream.write(payload)
         if written != len(payload):
-            raise ProtocolError(
-                f"short artifact write {written} of {len(payload)} bytes to {path}"
-            )
+            raise ProtocolError(f"short artifact write {written} of {len(payload)} bytes to {path}")
         stream.flush()
         os.fsync(stream.fileno())
     _fsync_parent_directory(path)
@@ -1682,18 +1424,14 @@ def _full_capture_meter_path(output_path: Path) -> Path:
     return output_path.with_name(f"{output_path.stem}-meter.bin")
 
 
-def _validate_live_preview_windows(
-    payloads: list[bytes], geometry: IndexGeometry
-) -> list[WindowBlock]:
+def _validate_live_preview_windows(payloads: list[bytes], geometry: IndexGeometry) -> list[WindowBlock]:
     if len(payloads) != 3:
         raise SynchronizedProtocolError("preview GET_WINDOW responses are incomplete")
     decoded: list[WindowBlock] = []
     for payload in payloads:
         window = decode_window_block(payload)
         if window is None:
-            raise SynchronizedProtocolError(
-                "preview GET_WINDOW responses are incomplete"
-            )
+            raise SynchronizedProtocolError("preview GET_WINDOW responses are incomplete")
         decoded.append(window)
     for color, window in zip((1, 2, 3), decoded, strict=True):
         checks = (
@@ -1708,19 +1446,14 @@ def _validate_live_preview_windows(
         )
         for key, actual, expected in checks:
             if actual != expected:
-                raise SynchronizedProtocolError(
-                    f"preview GET_WINDOW color {color}: {key}={actual!r}, "
-                    f"expected {expected!r}"
-                )
+                raise SynchronizedProtocolError(f"preview GET_WINDOW color {color}: {key}={actual!r}, expected {expected!r}")
     return decoded
 
 
 def _window_exposures(plan: list[dict], sequences: tuple[int, ...]) -> dict[int, int]:
     exposures: dict[int, int] = {}
     for sequence in sequences:
-        window = decode_window_block(
-            bytes.fromhex(_entry(plan, sequence).get("data_out", ""))
-        )
+        window = decode_window_block(bytes.fromhex(_entry(plan, sequence).get("data_out", "")))
         if window is None:
             raise ProtocolError(f"command {sequence}: malformed SET_WINDOW")
         exposures[window["color_id"]] = window["exposure_raw_10ns"]
@@ -1735,10 +1468,7 @@ def _controller_exposures_from_wire(
     """Translate the scanner's IR,R,G,B identifiers to R,G,B,IR planes."""
 
     if tuple(exposures) != WIRE_METER_COLORS:
-        raise ProtocolError(
-            f"wire exposures must be ordered {WIRE_METER_COLORS}, got "
-            f"{tuple(exposures)}"
-        )
+        raise ProtocolError(f"wire exposures must be ordered {WIRE_METER_COLORS}, got {tuple(exposures)}")
     return {
         channel: exposures[color]
         for channel in CONTROLLER_CHANNELS
@@ -1753,14 +1483,8 @@ def _wire_exposures_from_controller(
     """Translate R,G,B,IR controller values to scanner colors 9,1,2,3."""
 
     if tuple(exposures) != CONTROLLER_CHANNELS:
-        raise ProtocolError(
-            f"controller exposures must be ordered {CONTROLLER_CHANNELS}, got "
-            f"{tuple(exposures)}"
-        )
-    wire = {
-        color: exposures[channel]
-        for color, channel in WIRE_COLOR_TO_CONTROLLER_CHANNEL.items()
-    }
+        raise ProtocolError(f"controller exposures must be ordered {CONTROLLER_CHANNELS}, got {tuple(exposures)}")
+    wire = {color: exposures[channel] for color, channel in WIRE_COLOR_TO_CONTROLLER_CHANNEL.items()}
     for color, exposure in wire.items():
         if isinstance(exposure, bool) or not isinstance(exposure, int):
             raise ProtocolError(f"wire color {color} exposure is not an integer")
@@ -1778,18 +1502,12 @@ def _patched_window_exposure(
 ) -> bytes:
     decoded = decode_window_block(payload)
     if decoded is None or decoded["color_id"] != expected_color:
-        raise ProtocolError(
-            f"command {sequence}: expected window color {expected_color}"
-        )
+        raise ProtocolError(f"command {sequence}: expected window color {expected_color}")
     mutable = bytearray(payload)
     mutable[54:58] = exposure.to_bytes(4, "big")
     patched = bytes(mutable)
     verified = decode_window_block(patched)
-    if (
-        verified is None
-        or verified["color_id"] != expected_color
-        or verified["exposure_raw_10ns"] != exposure
-    ):
+    if verified is None or verified["color_id"] != expected_color or verified["exposure_raw_10ns"] != exposure:
         raise ProtocolError(f"command {sequence}: exposure patch did not verify")
     return patched
 
@@ -1802,9 +1520,7 @@ def _patch_exposure_contract(
 ) -> dict[int, int]:
     """Atomically patch one SET group and its exact GET echo expectations."""
 
-    if len(set_sequences) != len(WIRE_METER_COLORS) or len(get_sequences) != len(
-        WIRE_METER_COLORS
-    ):
+    if len(set_sequences) != len(WIRE_METER_COLORS) or len(get_sequences) != len(WIRE_METER_COLORS):
         raise ProtocolError("exposure contract must contain four SET and GET windows")
     wire_exposures = _wire_exposures_from_controller(controller_exposures)
     patched_sets: list[tuple[dict, str]] = []
@@ -1848,9 +1564,7 @@ def _validate_live_meter_windows(
     for payload in payloads:
         window = decode_window_block(payload)
         if window is None:
-            raise SynchronizedProtocolError(
-                "meter GET_WINDOW responses are incomplete"
-            )
+            raise SynchronizedProtocolError("meter GET_WINDOW responses are incomplete")
         decoded.append(window)
     for color, window in zip((9, 1, 2, 3), decoded, strict=True):
         checks = (
@@ -1885,26 +1599,18 @@ def _validate_live_meter_windows(
         )
         for key, actual, expected in checks:
             if actual != expected:
-                raise SynchronizedProtocolError(
-                    f"meter GET_WINDOW color {color}: {key}={actual!r}, "
-                    f"expected {expected!r}"
-                )
+                raise SynchronizedProtocolError(f"meter GET_WINDOW color {color}: {key}={actual!r}, expected {expected!r}")
     return decoded
 
 
 def _validate_scanner_identity(payload: bytes) -> None:
     if len(payload) != 36:
-        raise SynchronizedProtocolError(
-            f"standard INQUIRY returned {len(payload)} bytes, expected 36"
-        )
+        raise SynchronizedProtocolError(f"standard INQUIRY returned {len(payload)} bytes, expected 36")
     vendor = payload[8:16].decode("ascii", errors="replace").strip()
     product = payload[16:32].decode("ascii", errors="replace").strip()
     revision = payload[32:36].decode("ascii", errors="replace").strip()
     if (vendor, product, revision) != ("Nikon", "LS-5000 ED", "1.03"):
-        raise SynchronizedProtocolError(
-            "unexpected scanner identity "
-            f"vendor={vendor!r} product={product!r} revision={revision!r}"
-        )
+        raise SynchronizedProtocolError(f"unexpected scanner identity vendor={vendor!r} product={product!r} revision={revision!r}")
 
 
 def _validate_live_fine_windows(
@@ -1919,9 +1625,7 @@ def _validate_live_fine_windows(
     for payload in payloads:
         window = decode_window_block(payload)
         if window is None:
-            raise SynchronizedProtocolError(
-                "fine GET_WINDOW responses are incomplete"
-            )
+            raise SynchronizedProtocolError("fine GET_WINDOW responses are incomplete")
         decoded.append(window)
     expected_colors = [9, 1, 2, 3]
     for color, window in zip(expected_colors, decoded, strict=True):
@@ -1952,19 +1656,14 @@ def _validate_live_fine_windows(
         )
         for key, actual, expected in checks:
             if actual != expected:
-                raise SynchronizedProtocolError(
-                    f"fine GET_WINDOW color {color}: {key}={actual!r}, "
-                    f"expected {expected!r}"
-                )
+                raise SynchronizedProtocolError(f"fine GET_WINDOW color {color}: {key}={actual!r}, expected {expected!r}")
         if expected_exposures is not None:
             expected_exposure = expected_exposures.get(color)
             if expected_exposure is None:
                 raise ProtocolError(f"fine exposure contract is missing color {color}")
             if window["exposure_raw_10ns"] != expected_exposure:
                 raise SynchronizedProtocolError(
-                    f"fine GET_WINDOW color {color}: exposure "
-                    f"{window['exposure_raw_10ns']} != SET_WINDOW "
-                    f"{expected_exposure}"
+                    f"fine GET_WINDOW color {color}: exposure {window['exposure_raw_10ns']} != SET_WINDOW {expected_exposure}"
                 )
     return decoded
 
@@ -1986,30 +1685,19 @@ def _connect_device():
     try:
         ep_out = usb.util.find_descriptor(
             interface,
-            custom_match=lambda endpoint: (
-                usb.util.endpoint_direction(endpoint.bEndpointAddress)
-                == usb.util.ENDPOINT_OUT
-            ),
+            custom_match=lambda endpoint: (usb.util.endpoint_direction(endpoint.bEndpointAddress) == usb.util.ENDPOINT_OUT),
         )
         ep_in_raw = usb.util.find_descriptor(
             interface,
-            custom_match=lambda endpoint: (
-                usb.util.endpoint_direction(endpoint.bEndpointAddress)
-                == usb.util.ENDPOINT_IN
-            ),
+            custom_match=lambda endpoint: (usb.util.endpoint_direction(endpoint.bEndpointAddress) == usb.util.ENDPOINT_IN),
         )
         if ep_out is None or ep_in_raw is None:
             raise ProtocolError("scanner bulk endpoints were not found")
         if ep_out.bEndpointAddress != 0x01 or ep_in_raw.bEndpointAddress != 0x82:
-            raise ProtocolError(
-                "unexpected LS-5000 endpoints: "
-                f"OUT=0x{ep_out.bEndpointAddress:02x}, "
-                f"IN=0x{ep_in_raw.bEndpointAddress:02x}"
-            )
+            raise ProtocolError(f"unexpected LS-5000 endpoints: OUT=0x{ep_out.bEndpointAddress:02x}, IN=0x{ep_in_raw.bEndpointAddress:02x}")
         if (
             usb.util.endpoint_type(ep_out.bmAttributes) != usb.util.ENDPOINT_TYPE_BULK
-            or usb.util.endpoint_type(ep_in_raw.bmAttributes)
-            != usb.util.ENDPOINT_TYPE_BULK
+            or usb.util.endpoint_type(ep_in_raw.bmAttributes) != usb.util.ENDPOINT_TYPE_BULK
         ):
             raise ProtocolError("LS-5000 endpoints are not bulk endpoints")
         ep_in = CountedBulkInEndpoint(ep_in_raw)
@@ -2031,34 +1719,20 @@ def _connect_device():
 def _require_trace_result(entry: dict, result: TransactionResult) -> None:
     expected_phase = entry.get("expected_phase")
     if expected_phase is not None and result.phase != expected_phase:
-        raise SynchronizedProtocolError(
-            f"command {entry['seq']}: phase 0x{result.phase:02x} "
-            f"!= expected 0x{expected_phase:02x}"
-        )
+        raise SynchronizedProtocolError(f"command {entry['seq']}: phase 0x{result.phase:02x} != expected 0x{expected_phase:02x}")
     expected = entry.get("expected_sense", "")
     accepted_senses = set(entry.get("accepted_senses") or [expected])
     if result.sense not in accepted_senses:
-        raise SynchronizedProtocolError(
-            f"command {entry['seq']}: sense {result.sense} not in "
-            f"accepted {sorted(accepted_senses)}"
-        )
+        raise SynchronizedProtocolError(f"command {entry['seq']}: sense {result.sense} not in accepted {sorted(accepted_senses)}")
     expected_status = entry.get("expected_status")
-    if (
-        result.sense == expected
-        and expected_status
-        and result.status.hex() != expected_status
-    ):
-        raise SynchronizedProtocolError(
-            f"command {entry['seq']}: full status {result.status.hex()} "
-            f"!= expected {expected_status}"
-        )
+    if result.sense == expected and expected_status and result.status.hex() != expected_status:
+        raise SynchronizedProtocolError(f"command {entry['seq']}: full status {result.status.hex()} != expected {expected_status}")
     if result.phase == 0x03:
         maximum = entry.get("request_len", 0)
         minimum = entry.get("minimum_data_in", maximum)
         if not minimum <= len(result.payload) <= maximum:
             raise SynchronizedProtocolError(
-                f"command {entry['seq']}: data length {len(result.payload)} "
-                f"outside accepted {minimum}..{maximum}"
+                f"command {entry['seq']}: data length {len(result.payload)} outside accepted {minimum}..{maximum}"
             )
 
 
@@ -2071,14 +1745,10 @@ def _bind_live_sub_8e_read(entry: dict, header: bytes) -> dict:
     allocation made the scanner correctly report ILI/data-phase error.
     """
     if len(header) != 6 or header[:4] != b"\x00\x8e\x00\x00":
-        raise SynchronizedProtocolError(
-            f"command 171: malformed live 0x8e header {header.hex()}"
-        )
+        raise SynchronizedProtocolError(f"command 171: malformed live 0x8e header {header.hex()}")
     live_length = int.from_bytes(header[4:6], "big")
     if live_length == 0:
-        raise SynchronizedProtocolError(
-            "command 172: live 0x8e header declared a zero-length table"
-        )
+        raise SynchronizedProtocolError("command 172: live 0x8e header declared a zero-length table")
 
     cdb = bytearray.fromhex(entry["cdb"])
     if len(cdb) != 10 or cdb[:3] != b"\x28\x00\x8e":
@@ -2116,13 +1786,7 @@ def _validate_variable_frame_table_payload(payload: bytes) -> StartupFrameTable:
     outer = int.from_bytes(payload[4:6], "big")
     inner = int.from_bytes(payload[6:8], "big")
     count = payload[8]
-    if (
-        outer != length - 6
-        or inner != length - 8
-        or not 1 <= count <= 40
-        or payload[9] != 0
-        or length != 10 + count * 8
-    ):
+    if outer != length - 6 or inner != length - 8 or not 1 <= count <= 40 or payload[9] != 0 or length != 10 + count * 8:
         raise ProtocolError("0x8f payload is not a complete self-declared table")
     return {
         "bytes": length,
@@ -2153,53 +1817,35 @@ def _perform_variable_frame_table_transaction(
     }
     for key, expected in checks.items():
         if entry.get(key) != expected:
-            raise ProtocolError(
-                f"command 64 {key}={entry.get(key)!r}, expected {expected!r}"
-            )
+            raise ProtocolError(f"command 64 {key}={entry.get(key)!r}, expected {expected!r}")
 
     _write_exact(ep_out, bytes.fromhex(entry["cdb"]), 10_000)
     _write_exact(ep_out, b"\xd0", 10_000)
     try:
         phase_raw, phase_stalls = _read_with_one_stall_recovery(ep_in, 1, 30_000)
     except DesynchronizedProtocolError as error:
-        raise DesynchronizedProtocolError(
-            f"command 64 during phase: {error}"
-        ) from error
+        raise DesynchronizedProtocolError(f"command 64 during phase: {error}") from error
     if phase_raw != b"\x03":
-        raise DesynchronizedProtocolError(
-            f"command 64 expected data-IN phase 03, got {phase_raw.hex()}"
-        )
+        raise DesynchronizedProtocolError(f"command 64 expected data-IN phase 03, got {phase_raw.hex()}")
     try:
-        payload, data_stalls = _read_with_one_stall_recovery(
-            ep_in, VARIABLE_FRAME_TABLE_MAX_BYTES, data_timeout_ms
-        )
+        payload, data_stalls = _read_with_one_stall_recovery(ep_in, VARIABLE_FRAME_TABLE_MAX_BYTES, data_timeout_ms)
     except DesynchronizedProtocolError as error:
-        raise DesynchronizedProtocolError(
-            f"command 64 during bounded 0x8f read: {error}"
-        ) from error
+        raise DesynchronizedProtocolError(f"command 64 during bounded 0x8f read: {error}") from error
     try:
         _validate_variable_frame_table_payload(payload)
     except ProtocolError as error:
         # An invalid short response does not prove the data phase ended.
-        raise DesynchronizedProtocolError(
-            f"command 64 malformed bounded 0x8f response: {error}"
-        ) from error
+        raise DesynchronizedProtocolError(f"command 64 malformed bounded 0x8f response: {error}") from error
 
     _write_exact(ep_out, b"\x06", 10_000)
     try:
         status, status_stalls = _read_with_one_stall_recovery(ep_in, 8, 15_000)
     except DesynchronizedProtocolError as error:
-        raise DesynchronizedProtocolError(
-            f"command 64 during status: {error}"
-        ) from error
+        raise DesynchronizedProtocolError(f"command 64 during status: {error}") from error
     if len(status) != 8:
-        raise DesynchronizedProtocolError(
-            f"command 64 status length {len(status)} != 8"
-        )
+        raise DesynchronizedProtocolError(f"command 64 status length {len(status)} != 8")
     if status.hex() != entry["expected_status"]:
-        raise SynchronizedProtocolError(
-            f"command 64 status {status.hex()} != {entry['expected_status']}"
-        )
+        raise SynchronizedProtocolError(f"command 64 status {status.hex()} != {entry['expected_status']}")
     return TransactionResult(
         phase=0x03,
         payload=payload,
@@ -2221,30 +1867,21 @@ def _perform_with_busy_retry(
     """Complete one command, retrying only a fully consumed busy response."""
     deadline = time.monotonic() + deadline_seconds
     while True:
-        result = perform_transaction(
-            ep_out, ep_in, entry, data_timeout_ms=data_timeout_ms
-        )
+        result = perform_transaction(ep_out, ep_in, entry, data_timeout_ms=data_timeout_ms)
         if result.sense not in RETRYABLE_BUSY_SENSES:
             _require_trace_result(entry, result)
             return result
         if not allow_busy_retry:
             _require_trace_result(entry, result)
             return result
-        if (
-            result.phase != 0x04
-            or result.payload
-            or result.status != CANONICAL_BUSY_STATUS
-        ):
+        if result.phase != 0x04 or result.payload or result.status != CANONICAL_BUSY_STATUS:
             raise SynchronizedProtocolError(
                 f"command {entry['seq']}: refusing non-canonical busy response "
                 f"phase=0x{result.phase:02x}, payload={len(result.payload)} bytes, "
                 f"status={result.status.hex()}"
             )
         if time.monotonic() >= deadline:
-            raise SynchronizedProtocolError(
-                f"command {entry['seq']}: still busy ({result.sense}) after "
-                f"{deadline_seconds:.0f}s"
-            )
+            raise SynchronizedProtocolError(f"command {entry['seq']}: still busy ({result.sense}) after {deadline_seconds:.0f}s")
         time.sleep(READY_POLL_SECONDS)
 
 
@@ -2296,33 +1933,27 @@ def _perform_ready_group(
         if (
             isinstance(entries[0].get("seq"), int)
             and entries[0]["seq"] <= 60
-            and (
-                result.sense in STARTUP_UNIT_ATTENTION_SENSES
-                or result.sense.startswith("06")
-            )
+            and (result.sense in STARTUP_UNIT_ATTENTION_SENSES or result.sense.startswith("06"))
         ):
             # Fresh power/medium/configuration changes are reported once and
             # cleared by this completed TUR.  Keep polling toward the group's
             # semantic terminal state instead of treating them as success.
             if time.monotonic() >= deadline:
                 raise SynchronizedProtocolError(
-                    f"ready group {entries[0]['seq']}-{entries[-1]['seq']}: "
-                    "startup unit attention did not clear before deadline"
+                    f"ready group {entries[0]['seq']}-{entries[-1]['seq']}: startup unit attention did not clear before deadline"
                 )
             time.sleep(READY_POLL_SECONDS)
             continue
         if result.sense in READY_POLL_TRANSIENT_SENSES:
             if time.monotonic() >= deadline:
                 raise SynchronizedProtocolError(
-                    f"ready group {entries[0]['seq']}-{entries[-1]['seq']}: "
-                    f"scanner remained not ready ({result.sense}) past deadline"
+                    f"ready group {entries[0]['seq']}-{entries[-1]['seq']}: scanner remained not ready ({result.sense}) past deadline"
                 )
             time.sleep(READY_POLL_SECONDS)
             continue
         if result.sense not in allowed_senses:
             raise SynchronizedProtocolError(
-                f"ready group {entries[0]['seq']}-{entries[-1]['seq']}: "
-                f"untraced sense {result.sense}; terminal {terminal_sense}"
+                f"ready group {entries[0]['seq']}-{entries[-1]['seq']}: untraced sense {result.sense}; terminal {terminal_sense}"
             )
         if time.monotonic() >= deadline:
             raise SynchronizedProtocolError(
@@ -2341,9 +1972,7 @@ def _release_unit(ep_out: Any, ep_in: Any) -> TransactionResult:
         "expected_phase": 0x01,
         "expected_sense": "000000",
     }
-    return _perform_with_busy_retry(
-        ep_out, ep_in, entry, data_timeout_ms=30_000, deadline_seconds=30.0
-    )
+    return _perform_with_busy_retry(ep_out, ep_in, entry, data_timeout_ms=30_000, deadline_seconds=30.0)
 
 
 def _cancel_scan(ep_out: Any, ep_in: Any) -> TransactionResult:
@@ -2354,9 +1983,7 @@ def _cancel_scan(ep_out: Any, ep_in: Any) -> TransactionResult:
         "expected_phase": 0x01,
         "expected_sense": "000000",
     }
-    return _perform_with_busy_retry(
-        ep_out, ep_in, entry, data_timeout_ms=30_000, deadline_seconds=30.0
-    )
+    return _perform_with_busy_retry(ep_out, ep_in, entry, data_timeout_ms=30_000, deadline_seconds=30.0)
 
 
 def _wait_post_scan_ready(
@@ -2380,9 +2007,7 @@ def _wait_post_scan_ready(
         # Only recovery after a successful CANCEL may treat no-medium as an
         # equally safe terminal state.  Normal successful teardown must still
         # flag unexpected media loss.
-        additional_terminal_senses=(
-            frozenset({"023a00"}) if allow_medium_absent else frozenset()
-        ),
+        additional_terminal_senses=(frozenset({"023a00"}) if allow_medium_absent else frozenset()),
     )
 
 
@@ -2477,20 +2102,14 @@ def _run_live_continuation_frame(
     free_bytes = shutil.disk_usage(output_path.parent).free
     required_free = expected_bytes + max(1_073_741_824, expected_bytes // 10)
     if free_bytes < required_free:
-        raise ProtocolError(
-            f"only {free_bytes} free bytes; continuation requires {required_free}"
-        )
+        raise ProtocolError(f"only {free_bytes} free bytes; continuation requires {required_free}")
 
     if (
         selection.frame != frame_spec.slot
-        or selection.requested_boundary_offset_rows
-        != frame_spec.boundary_offset_rows
-        or selection.applied_boundary_offset_rows
-        != frame_spec.boundary_offset_rows
+        or selection.requested_boundary_offset_rows != frame_spec.boundary_offset_rows
+        or selection.applied_boundary_offset_rows != frame_spec.boundary_offset_rows
     ):
-        raise ProtocolError(
-            "continuation frame does not match its prevalidated batch selection"
-        )
+        raise ProtocolError("continuation frame does not match its prevalidated batch selection")
     active_plan = _bind_plan_to_live_selection(plan, selection)
     initial_wire_exposures = _patch_exposure_contract(
         active_plan,
@@ -2530,14 +2149,8 @@ def _run_live_continuation_frame(
         "scanner_identity": "Nikon LS-5000 ED 1.03",
         "preview_geometry_validated_before_reads": True,
         "live_frame_selection": selection.diagnostics(),
-        "manual_review_approval": (
-            None
-            if frame_spec.manual_review_approval is None
-            else frame_spec.manual_review_approval.to_payload()
-        ),
-        "reviewed_roll_fingerprint_sha256": (
-            batch_job.reviewed_fingerprint.binding_sha256
-        ),
+        "manual_review_approval": (None if frame_spec.manual_review_approval is None else frame_spec.manual_review_approval.to_payload()),
+        "reviewed_roll_fingerprint_sha256": (batch_job.reviewed_fingerprint.binding_sha256),
         "batch_session": batch_identity,
         "session_reservation_retained": True,
         "unit_released": False,
@@ -2556,23 +2169,16 @@ def _run_live_continuation_frame(
         "meter_controller_proposals": [],
         "meter_controller_seed": {
             "controller_channels_raw_10ns": dict(DEFAULT_EXPOSURES),
-            "wire_colors_raw_10ns": {
-                str(color): exposure
-                for color, exposure in initial_wire_exposures.items()
-            },
+            "wire_colors_raw_10ns": {str(color): exposure for color, exposure in initial_wire_exposures.items()},
         },
     }
     _write_journal(journal_path, journal)
 
-    meter_window_payloads: list[list[bytes]] = [
-        [] for _group in METER_GET_WINDOW_GROUPS
-    ]
+    meter_window_payloads: list[list[bytes]] = [[] for _group in METER_GET_WINDOW_GROUPS]
     fine_window_payloads: list[bytes] = []
     meter_group_bytes = [0] * len(METER_READ_GROUPS)
     meter_group_payloads = [bytearray() for _group in METER_READ_GROUPS]
-    meter_commanded_wire: list[dict[int, int] | None] = [
-        None for _group in METER_READ_GROUPS
-    ]
+    meter_commanded_wire: list[dict[int, int] | None] = [None for _group in METER_READ_GROUPS]
     meter_observations: list[MeterObservation] = []
     meter_evidence_sha256 = hashlib.sha256()
     output_sha256 = hashlib.sha256()
@@ -2585,9 +2191,7 @@ def _run_live_continuation_frame(
             for step in steps:
                 if step.code == "R":
                     journal["current_command"] = {
-                        "seq": (
-                            f"{step.entries[0]['seq']}..{step.entries[-1]['seq']}"
-                        ),
+                        "seq": (f"{step.entries[0]['seq']}..{step.entries[-1]['seq']}"),
                         "name": "TEST_UNIT_READY group",
                         "cdb": step.entries[0]["cdb"],
                     }
@@ -2606,22 +2210,10 @@ def _run_live_continuation_frame(
                 entry = step.entries[0]
                 sequence = entry["seq"]
                 if sequence == DYNAMIC_WINDOW_GROUPS[-1][0]:
-                    if (
-                        not final_controller_accepted
-                        or not meter_evidence_persisted
-                        or final_wire_exposures is None
-                    ):
-                        raise SynchronizedProtocolError(
-                            "continuation fine SET_WINDOW reached without accepted "
-                            "meter evidence"
-                        )
+                    if not final_controller_accepted or not meter_evidence_persisted or final_wire_exposures is None:
+                        raise SynchronizedProtocolError("continuation fine SET_WINDOW reached without accepted meter evidence")
                     preflight = _validate_live_fine_windows(
-                        [
-                            bytes.fromhex(
-                                _entry(active_plan, item).get("data_out", "")
-                            )
-                            for item in DYNAMIC_WINDOW_GROUPS[-1]
-                        ],
+                        [bytes.fromhex(_entry(active_plan, item).get("data_out", "")) for item in DYNAMIC_WINDOW_GROUPS[-1]],
                         expected_origin=selection.selected.native_origin,
                         expected_exposures=final_wire_exposures,
                     )
@@ -2634,9 +2226,7 @@ def _run_live_continuation_frame(
                             ],
                             "resolution": [window["resx"], window["resy"]],
                             "size": [window["width"], window["height"]],
-                            "samples": (
-                                window["samples_per_scan_minus1_nibble"] + 1
-                            ),
+                            "samples": (window["samples_per_scan_minus1_nibble"] + 1),
                             "exposure_raw_10ns": window["exposure_raw_10ns"],
                         }
                         for window in preflight
@@ -2673,23 +2263,13 @@ def _run_live_continuation_frame(
                 )
 
                 if sequence in METER_GET_WINDOW_SEQUENCES:
-                    group_index = next(
-                        index
-                        for index, group in enumerate(METER_GET_WINDOW_GROUPS)
-                        if sequence in group
-                    )
+                    group_index = next(index for index, group in enumerate(METER_GET_WINDOW_GROUPS) if sequence in group)
                     meter_window_payloads[group_index].append(result.payload)
                     if sequence == METER_GET_WINDOW_GROUPS[group_index][-1]:
                         expected_exposures = {
                             window["color_id"]: window["exposure_raw_10ns"]
                             for window in (
-                                decode_window_block(
-                                    bytes.fromhex(
-                                        _entry(active_plan, item).get(
-                                            "data_out", ""
-                                        )
-                                    )
-                                )
+                                decode_window_block(bytes.fromhex(_entry(active_plan, item).get("data_out", "")))
                                 for item in DYNAMIC_WINDOW_GROUPS[group_index]
                             )
                             if window is not None
@@ -2699,24 +2279,12 @@ def _run_live_continuation_frame(
                             expected_origin=selection.selected.native_origin,
                             expected_exposures=expected_exposures,
                         )
-                        observed_wire = {
-                            window["color_id"]: window["exposure_raw_10ns"]
-                            for window in observed
-                        }
+                        observed_wire = {window["color_id"]: window["exposure_raw_10ns"] for window in observed}
                         meter_commanded_wire[group_index] = observed_wire
-                        observed_named = _controller_exposures_from_wire(
-                            observed_wire
-                        )
-                        observed_wire_json = {
-                            str(color): exposure
-                            for color, exposure in observed_wire.items()
-                        }
-                        journal["meter_observed_exposures_raw_10ns"].append(
-                            observed_wire_json
-                        )
-                        journal["meter_pass_exposures_raw_10ns"].append(
-                            observed_wire_json
-                        )
+                        observed_named = _controller_exposures_from_wire(observed_wire)
+                        observed_wire_json = {str(color): exposure for color, exposure in observed_wire.items()}
+                        journal["meter_observed_exposures_raw_10ns"].append(observed_wire_json)
+                        journal["meter_pass_exposures_raw_10ns"].append(observed_wire_json)
                         journal["meter_pass_commanded_exposures"].append(
                             {
                                 "pass": group_index + 1,
@@ -2732,16 +2300,9 @@ def _run_live_continuation_frame(
                 if sequence in METER_READ_SEQUENCES:
                     written = meter_output.write(result.payload)
                     if written != len(result.payload):
-                        raise SynchronizedProtocolError(
-                            f"short meter file write {written} of "
-                            f"{len(result.payload)} bytes"
-                        )
+                        raise SynchronizedProtocolError(f"short meter file write {written} of {len(result.payload)} bytes")
                     meter_evidence_sha256.update(result.payload)
-                    group_index = next(
-                        index
-                        for index, group in enumerate(METER_READ_GROUPS)
-                        if sequence in group
-                    )
+                    group_index = next(index for index, group in enumerate(METER_READ_GROUPS) if sequence in group)
                     meter_group_bytes[group_index] += len(result.payload)
                     meter_group_payloads[group_index].extend(result.payload)
                     journal["meter_completed_reads"] += 1
@@ -2749,9 +2310,7 @@ def _run_live_continuation_frame(
                     if sequence == METER_READ_GROUPS[group_index][-1]:
                         if meter_group_bytes[group_index] != METER_GROUP_BYTES:
                             raise SynchronizedProtocolError(
-                                f"meter pass {group_index + 1} has "
-                                f"{meter_group_bytes[group_index]} bytes; expected "
-                                f"{METER_GROUP_BYTES}"
+                                f"meter pass {group_index + 1} has {meter_group_bytes[group_index]} bytes; expected {METER_GROUP_BYTES}"
                             )
                         meter_output.flush()
                         os.fsync(meter_output.fileno())
@@ -2766,21 +2325,14 @@ def _run_live_continuation_frame(
                         _write_journal(journal_path, journal)
                         observed_wire = meter_commanded_wire[group_index]
                         if observed_wire is None:
-                            raise SynchronizedProtocolError(
-                                f"meter pass {group_index + 1} has no validated "
-                                "GET_WINDOW exposure echo"
-                            )
+                            raise SynchronizedProtocolError(f"meter pass {group_index + 1} has no validated GET_WINDOW exposure echo")
                         observation = observe_meter_pass(
                             bytes(meter_group_payloads[group_index]),
                             _controller_exposures_from_wire(observed_wire),
                         )
                         meter_observations.append(observation)
                         if group_index < len(METER_READ_GROUPS) - 1:
-                            previous = (
-                                meter_observations[-2]
-                                if len(meter_observations) > 1
-                                else None
-                            )
+                            previous = meter_observations[-2] if len(meter_observations) > 1 else None
                             proposal = propose_next_exposures(
                                 observation,
                                 previous=previous,
@@ -2789,17 +2341,10 @@ def _run_live_continuation_frame(
                                 "pass": group_index + 1,
                                 **proposal.to_dict(),
                             }
-                            journal["meter_controller_proposals"].append(
-                                proposal_record
-                            )
+                            journal["meter_controller_proposals"].append(proposal_record)
                             if not proposal.accepted:
-                                codes = ", ".join(
-                                    refusal.code for refusal in proposal.refusals
-                                )
-                                raise SynchronizedProtocolError(
-                                    f"meter pass {group_index + 1} controller "
-                                    f"refused: {codes}"
-                                )
+                                codes = ", ".join(refusal.code for refusal in proposal.refusals)
+                                raise SynchronizedProtocolError(f"meter pass {group_index + 1} controller refused: {codes}")
                             next_group = group_index + 1
                             patched_wire = _patch_exposure_contract(
                                 active_plan,
@@ -2807,11 +2352,8 @@ def _run_live_continuation_frame(
                                 METER_GET_WINDOW_GROUPS[next_group],
                                 proposal.proposed_exposures,
                             )
-                            proposal_record[
-                                "applied_to_next_pass_wire_colors_raw_10ns"
-                            ] = {
-                                str(color): exposure
-                                for color, exposure in patched_wire.items()
+                            proposal_record["applied_to_next_pass_wire_colors_raw_10ns"] = {
+                                str(color): exposure for color, exposure in patched_wire.items()
                             }
                             _write_journal(journal_path, journal)
                         else:
@@ -2819,21 +2361,10 @@ def _run_live_continuation_frame(
                                 observation,
                                 previous=meter_observations[-2],
                             )
-                            journal["meter_controller_final_result"] = (
-                                final_result.to_dict()
-                            )
-                            if (
-                                not final_result.accepted
-                                or final_result.final_exposures is None
-                            ):
-                                codes = ", ".join(
-                                    refusal.code
-                                    for refusal in final_result.refusals
-                                )
-                                raise SynchronizedProtocolError(
-                                    "meter pass 3 final controller refused: "
-                                    f"{codes}"
-                                )
+                            journal["meter_controller_final_result"] = final_result.to_dict()
+                            if not final_result.accepted or final_result.final_exposures is None:
+                                codes = ", ".join(refusal.code for refusal in final_result.refusals)
+                                raise SynchronizedProtocolError(f"meter pass 3 final controller refused: {codes}")
                             final_wire = _patch_exposure_contract(
                                 active_plan,
                                 DYNAMIC_WINDOW_GROUPS[-1],
@@ -2842,40 +2373,23 @@ def _run_live_continuation_frame(
                             )
                             final_wire_exposures = dict(final_wire)
                             journal["meter_final_exposures"] = {
-                                "controller_channels_raw_10ns": dict(
-                                    final_result.final_exposures
-                                ),
-                                "wire_colors_raw_10ns": {
-                                    str(color): exposure
-                                    for color, exposure in final_wire.items()
-                                },
+                                "controller_channels_raw_10ns": dict(final_result.final_exposures),
+                                "wire_colors_raw_10ns": {str(color): exposure for color, exposure in final_wire.items()},
                             }
                             final_controller_accepted = True
                             _write_journal(journal_path, journal)
 
                     if sequence == METER_STOP_SEQUENCE:
-                        if any(
-                            size != METER_GROUP_BYTES
-                            for size in meter_group_bytes
-                        ):
-                            raise SynchronizedProtocolError(
-                                f"meter groups have sizes {meter_group_bytes}"
-                            )
+                        if any(size != METER_GROUP_BYTES for size in meter_group_bytes):
+                            raise SynchronizedProtocolError(f"meter groups have sizes {meter_group_bytes}")
                         meter_evidence = b"".join(meter_group_payloads)
                         if len(meter_evidence) != METER_CAPTURE_BYTES:
-                            raise SynchronizedProtocolError(
-                                "raw meter evidence has the wrong size"
-                            )
+                            raise SynchronizedProtocolError("raw meter evidence has the wrong size")
                         meter_sha256 = hashlib.sha256(meter_evidence).hexdigest()
                         if meter_sha256 != meter_evidence_sha256.hexdigest():
-                            raise SynchronizedProtocolError(
-                                "meter evidence digests disagree"
-                            )
+                            raise SynchronizedProtocolError("meter evidence digests disagree")
                         journal["meter_group_bytes"] = meter_group_bytes
-                        journal["meter_group_offsets"] = [
-                            index * METER_GROUP_BYTES
-                            for index in range(len(METER_READ_GROUPS))
-                        ]
+                        journal["meter_group_offsets"] = [index * METER_GROUP_BYTES for index in range(len(METER_READ_GROUPS))]
                         journal["meter_evidence"] = {
                             "path": str(meter_path.resolve()),
                             "bytes": len(meter_evidence),
@@ -2889,27 +2403,14 @@ def _run_live_continuation_frame(
                         meter_evidence_persisted = True
                         _write_journal(journal_path, journal)
 
-            if (
-                not final_controller_accepted
-                or not meter_evidence_persisted
-                or final_wire_exposures is None
-            ):
-                raise SynchronizedProtocolError(
-                    "continuation fine capture lacks accepted metering evidence"
-                )
+            if not final_controller_accepted or not meter_evidence_persisted or final_wire_exposures is None:
+                raise SynchronizedProtocolError("continuation fine capture lacks accepted metering evidence")
             final_windows = [
-                decode_window_block(
-                    bytes.fromhex(_entry(active_plan, sequence)["data_out"])
-                )
-                for sequence in DYNAMIC_WINDOW_GROUPS[-1]
+                decode_window_block(bytes.fromhex(_entry(active_plan, sequence)["data_out"])) for sequence in DYNAMIC_WINDOW_GROUPS[-1]
             ]
             if any(window is None for window in final_windows):
                 raise ProtocolError("continuation final SET_WINDOW is malformed")
-            expected_exposures = {
-                window["color_id"]: window["exposure_raw_10ns"]
-                for window in final_windows
-                if window is not None
-            }
+            expected_exposures = {window["color_id"]: window["exposure_raw_10ns"] for window in final_windows if window is not None}
             fine_windows = _validate_live_fine_windows(
                 fine_window_payloads,
                 expected_origin=selection.selected.native_origin,
@@ -2953,9 +2454,7 @@ def _run_live_continuation_frame(
                     lifecycle.ready_required = True
                 written = output.write(result.payload)
                 if written != len(result.payload):
-                    raise SynchronizedProtocolError(
-                        f"short file write {written} of {len(result.payload)} bytes"
-                    )
+                    raise SynchronizedProtocolError(f"short file write {written} of {len(result.payload)} bytes")
                 output_sha256.update(result.payload)
                 journal["completed_reads"] = read_index + 1
                 journal["completed_bytes"] += len(result.payload)
@@ -2968,13 +2467,8 @@ def _run_live_continuation_frame(
 
         journal["output_sha256"] = output_sha256.hexdigest()
         journal["disk_bytes"] = output_path.stat().st_size
-        if (
-            journal["completed_bytes"] != expected_bytes
-            or journal["disk_bytes"] != expected_bytes
-        ):
-            raise SynchronizedProtocolError(
-                "continuation capture has the wrong final byte count"
-            )
+        if journal["completed_bytes"] != expected_bytes or journal["disk_bytes"] != expected_bytes:
+            raise SynchronizedProtocolError("continuation capture has the wrong final byte count")
         lifecycle.at_transaction_boundary = False
         polls, stalls = _wait_post_scan_ready(ep_out, ep_in)
         lifecycle.at_transaction_boundary = True
@@ -2990,9 +2484,7 @@ def _run_live_continuation_frame(
         _write_journal(journal_path, journal)
         return journal
     except BaseException as error:
-        journal["status"] = (
-            "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
-        )
+        journal["status"] = "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
         journal["error"] = f"{type(error).__name__}: {error}"
         journal["finished_unix"] = time.time()
         try:
@@ -3044,9 +2536,7 @@ def run_live_capture(
         if batch_job.plan_sha256 != plan_sha256:
             raise ProtocolError("live batch plan digest does not match its job")
         if batch_job.continuation_plan_sha256 != continuation_plan_sha256:
-            raise ProtocolError(
-                "live batch continuation digest does not match its job"
-            )
+            raise ProtocolError("live batch continuation digest does not match its job")
         derive_equivalent_continuation_blocks(continuation_plan)
         first_spec = batch_job.frames[0]
         if (
@@ -3057,13 +2547,8 @@ def run_live_capture(
         ):
             raise ProtocolError("first live batch frame does not match its job")
         if session_journal_path.exists():
-            raise ProtocolError(
-                f"refusing to overwrite batch session journal {session_journal_path}"
-            )
-        if (
-            session_journal_path.resolve()
-            != (batch_job.root / "session-journal.json").resolve()
-        ):
+            raise ProtocolError(f"refusing to overwrite batch session journal {session_journal_path}")
+        if session_journal_path.resolve() != (batch_job.root / "session-journal.json").resolve():
             raise ProtocolError("live batch session journal is outside its job root")
     if preview_only and frame is not None:
         raise ProtocolError("preview-only capture does not accept --frame")
@@ -3074,48 +2559,29 @@ def run_live_capture(
     if frame is not None:
         _validate_boundary_offset(frame, boundary_offset_rows)
     if preview_only and expected_frame_count is not None:
-        raise ProtocolError(
-            "preview-only capture does not accept an expected frame count"
-        )
-    if expected_frame_count is not None and (
-        isinstance(expected_frame_count, bool) or not 2 <= expected_frame_count <= 40
-    ):
+        raise ProtocolError("preview-only capture does not accept an expected frame count")
+    if expected_frame_count is not None and (isinstance(expected_frame_count, bool) or not 2 <= expected_frame_count <= 40):
         raise ProtocolError("expected frame count must be an integer in 2..40")
-    if (
-        not meter_only
-        and not preview_only
-        and (read_count != EXPECTED_FINE_READS or read_count != target["repeat"])
-    ):
-        raise ProtocolError(
-            "live fine capture requires the complete 2,980-read stream; "
-            "a one-read probe is unsafe"
-        )
+    if not meter_only and not preview_only and (read_count != EXPECTED_FINE_READS or read_count != target["repeat"]):
+        raise ProtocolError("live fine capture requires the complete 2,980-read stream; a one-read probe is unsafe")
     if output_path.exists():
         raise ProtocolError(f"refusing to overwrite {output_path}")
     if journal_path.exists():
         raise ProtocolError(f"refusing to overwrite {journal_path}")
 
     artifact_paths = _live_index_artifact_paths(output_path)
-    meter_sidecar_path = (
-        None if meter_only or preview_only else _full_capture_meter_path(output_path)
-    )
+    meter_sidecar_path = None if meter_only or preview_only else _full_capture_meter_path(output_path)
     for artifact in artifact_paths.values():
         if artifact.exists():
             raise ProtocolError(f"refusing to overwrite {artifact}")
     if meter_sidecar_path is not None and meter_sidecar_path.exists():
         raise ProtocolError(f"refusing to overwrite {meter_sidecar_path}")
 
-    expected_bytes = (
-        0
-        if preview_only
-        else (METER_CAPTURE_BYTES if meter_only else read_count * target["request_len"])
-    )
+    expected_bytes = 0 if preview_only else (METER_CAPTURE_BYTES if meter_only else read_count * target["request_len"])
     free_bytes = shutil.disk_usage(output_path.parent).free
     required_free = expected_bytes + max(1_073_741_824, expected_bytes // 10)
     if free_bytes < required_free:
-        raise ProtocolError(
-            f"only {free_bytes} free bytes; capture requires {required_free}"
-        )
+        raise ProtocolError(f"only {free_bytes} free bytes; capture requires {required_free}")
     journal: dict[str, Any] = {
         "status": "starting",
         "plan": str(plan_path.resolve()),
@@ -3124,20 +2590,14 @@ def run_live_capture(
         "capture_bundle_sha256": CAPTURE_BUNDLE_SHA256,
         "meter_controller_sha256": _meter_controller_sha256(),
         "output": str(output_path.resolve()),
-        "capture_mode": (
-            "preview-only" if preview_only else ("meter-only" if meter_only else "full")
-        ),
+        "capture_mode": ("preview-only" if preview_only else ("meter-only" if meter_only else "full")),
         "requested_frame": frame,
         "expected_frame_count": expected_frame_count,
         "requested_boundary_offset_rows": boundary_offset_rows,
         "applied_boundary_offset_rows": None,
         "resolved_lookup_row": None,
         "resolved_native_origin": None,
-        "expected_reads": (
-            0
-            if preview_only
-            else (len(METER_READ_SEQUENCES) if meter_only else read_count)
-        ),
+        "expected_reads": (0 if preview_only else (len(METER_READ_SEQUENCES) if meter_only else read_count)),
         "expected_bytes": expected_bytes,
         "completed_reads": 0,
         "completed_bytes": 0,
@@ -3164,13 +2624,9 @@ def run_live_capture(
                 "continuation_plan_sha256": continuation_plan_sha256,
                 "frame_complete": False,
                 "manual_review_approval": (
-                    None
-                    if batch_job.frames[0].manual_review_approval is None
-                    else batch_job.frames[0].manual_review_approval.to_payload()
+                    None if batch_job.frames[0].manual_review_approval is None else batch_job.frames[0].manual_review_approval.to_payload()
                 ),
-                "reviewed_roll_fingerprint_sha256": (
-                    batch_job.reviewed_fingerprint.binding_sha256
-                ),
+                "reviewed_roll_fingerprint_sha256": (batch_job.reviewed_fingerprint.binding_sha256),
                 "session_reservation_retained": False,
                 "unit_released": False,
             }
@@ -3188,16 +2644,10 @@ def run_live_capture(
             "plan_sha256": plan_sha256,
             "continuation_plan_sha256": continuation_plan_sha256,
             "manual_review_approval_sha256_by_slot": {
-                str(spec.slot): (
-                    None
-                    if spec.manual_review_approval is None
-                    else spec.manual_review_approval.binding_sha256
-                )
+                str(spec.slot): (None if spec.manual_review_approval is None else spec.manual_review_approval.binding_sha256)
                 for spec in batch_job.frames
             },
-            "reviewed_roll_fingerprint_sha256": (
-                batch_job.reviewed_fingerprint.binding_sha256
-            ),
+            "reviewed_roll_fingerprint_sha256": (batch_job.reviewed_fingerprint.binding_sha256),
             "reservation_acquired": False,
             "unit_release_attempts": 0,
             "unit_released": False,
@@ -3206,9 +2656,7 @@ def run_live_capture(
         }
         _write_journal(session_journal_path, session_journal)
     if artifact_paths:
-        journal["live_index_artifacts"] = {
-            key: str(path.resolve()) for key, path in artifact_paths.items()
-        }
+        journal["live_index_artifacts"] = {key: str(path.resolve()) for key, path in artifact_paths.items()}
     if meter_sidecar_path is not None:
         journal["meter_evidence_path"] = str(meter_sidecar_path.resolve())
     _write_journal(journal_path, journal)
@@ -3235,9 +2683,7 @@ def run_live_capture(
             entry_index = 0
             fine_window_payloads: list[bytes] = []
             preview_window_payloads: list[bytes] = []
-            meter_window_payloads: list[list[bytes]] = [
-                [] for _group in METER_GET_WINDOW_GROUPS
-            ]
+            meter_window_payloads: list[list[bytes]] = [[] for _group in METER_GET_WINDOW_GROUPS]
             preview_data = bytearray()
             live_sub_8e_header: bytes | None = None
             live_sub_8e_table: bytes | None = None
@@ -3246,9 +2692,7 @@ def run_live_capture(
             startup_table: StartupFrameTable | None = None
             meter_group_bytes = [0] * len(METER_READ_GROUPS)
             meter_group_payloads = [bytearray() for _group in METER_READ_GROUPS]
-            meter_commanded_wire: list[dict[int, int] | None] = [
-                None for _group in METER_READ_GROUPS
-            ]
+            meter_commanded_wire: list[dict[int, int] | None] = [None for _group in METER_READ_GROUPS]
             meter_observations: list[MeterObservation] = []
             meter_controller_proposals: list[dict[str, object]] = []
             meter_evidence_persisted = False
@@ -3260,27 +2704,13 @@ def run_live_capture(
                 entry = preamble[entry_index]
                 if entry["seq"] == DYNAMIC_WINDOW_GROUPS[-1][0]:
                     if not final_controller_accepted:
-                        raise SynchronizedProtocolError(
-                            "fine SET_WINDOW reached without an accepted final "
-                            "meter-controller result"
-                        )
+                        raise SynchronizedProtocolError("fine SET_WINDOW reached without an accepted final meter-controller result")
                     if not meter_only and not meter_evidence_persisted:
-                        raise SynchronizedProtocolError(
-                            "fine SET_WINDOW reached before raw meter evidence "
-                            "was durably persisted"
-                        )
+                        raise SynchronizedProtocolError("fine SET_WINDOW reached before raw meter evidence was durably persisted")
                     if live_selection is None or final_wire_exposures is None:
-                        raise SynchronizedProtocolError(
-                            "fine SET_WINDOW reached without a live origin and "
-                            "final exposure contract"
-                        )
+                        raise SynchronizedProtocolError("fine SET_WINDOW reached without a live origin and final exposure contract")
                     preflight_windows = _validate_live_fine_windows(
-                        [
-                            bytes.fromhex(
-                                _entry(active_plan, sequence).get("data_out", "")
-                            )
-                            for sequence in DYNAMIC_WINDOW_GROUPS[-1]
-                        ],
+                        [bytes.fromhex(_entry(active_plan, sequence).get("data_out", "")) for sequence in DYNAMIC_WINDOW_GROUPS[-1]],
                         expected_origin=live_selection.selected.native_origin,
                         expected_exposures=final_wire_exposures,
                     )
@@ -3302,19 +2732,14 @@ def run_live_capture(
                     _write_journal(journal_path, journal)
                 if entry["seq"] == 172:
                     if live_sub_8e_header is None:
-                        raise SynchronizedProtocolError(
-                            "command 172: missing live 0x8e length header"
-                        )
+                        raise SynchronizedProtocolError("command 172: missing live 0x8e length header")
                     entry = _bind_live_sub_8e_read(entry, live_sub_8e_header)
                     journal["live_sub_8e_length"] = entry["request_len"]
                     journal["live_sub_8e_cdb"] = entry["cdb"]
                     _write_journal(journal_path, journal)
                 if entry.get("name") == "TEST_UNIT_READY":
                     group_end = entry_index + 1
-                    while (
-                        group_end < len(preamble)
-                        and preamble[group_end].get("name") == "TEST_UNIT_READY"
-                    ):
+                    while group_end < len(preamble) and preamble[group_end].get("name") == "TEST_UNIT_READY":
                         group_end += 1
                     journal["current_command"] = {
                         "seq": f"{entry['seq']}..{preamble[group_end - 1]['seq']}",
@@ -3322,9 +2747,7 @@ def run_live_capture(
                         "cdb": entry["cdb"],
                     }
                     at_transaction_boundary = False
-                    polls, stalls = _perform_ready_group(
-                        ep_out, ep_in, preamble[entry_index:group_end]
-                    )
+                    polls, stalls = _perform_ready_group(ep_out, ep_in, preamble[entry_index:group_end])
                     at_transaction_boundary = True
                     ready_required = False
                     journal["ready_polls"] = journal.get("ready_polls", 0) + polls
@@ -3342,13 +2765,9 @@ def run_live_capture(
                 }
                 at_transaction_boundary = False
                 if entry["seq"] == VARIABLE_FRAME_TABLE_SEQUENCE:
-                    result = _perform_variable_frame_table_transaction(
-                        ep_out, ep_in, entry, data_timeout_ms=timeout
-                    )
+                    result = _perform_variable_frame_table_transaction(ep_out, ep_in, entry, data_timeout_ms=timeout)
                 else:
-                    result = _perform_with_busy_retry(
-                        ep_out, ep_in, entry, data_timeout_ms=timeout
-                    )
+                    result = _perform_with_busy_retry(ep_out, ep_in, entry, data_timeout_ms=timeout)
                 at_transaction_boundary = True
                 journal["stall_recoveries"] += result.stall_recoveries
                 scan_active, ready_required = _scan_lifecycle_after_transaction(
@@ -3366,17 +2785,13 @@ def run_live_capture(
                         session_journal["reservation_acquired"] = True
                         _write_journal(session_journal_path, session_journal)
                 if entry["seq"] == VARIABLE_FRAME_TABLE_SEQUENCE:
-                    startup_table = _validate_variable_frame_table_payload(
-                        result.payload
-                    )
+                    startup_table = _validate_variable_frame_table_payload(result.payload)
                     journal["live_startup_0x8f"] = startup_table
                     _write_journal(journal_path, journal)
                 if entry["seq"] in (115, 116, 117):
                     preview_window_payloads.append(result.payload)
                     if entry["seq"] == 117:
-                        preview_windows = _validate_live_preview_windows(
-                            preview_window_payloads, geometry
-                        )
+                        preview_windows = _validate_live_preview_windows(preview_window_payloads, geometry)
                         journal["preview_windows"] = [
                             {
                                 "color_id": window["color_id"],
@@ -3395,8 +2810,7 @@ def run_live_capture(
                 if entry["seq"] in PREVIEW_READ_SEQUENCES:
                     if len(result.payload) != request:
                         raise SynchronizedProtocolError(
-                            f"preview READ {entry['seq']} delivered "
-                            f"{len(result.payload)} bytes, expected {request}"
+                            f"preview READ {entry['seq']} delivered {len(result.payload)} bytes, expected {request}"
                         )
                     preview_data.extend(result.payload)
                 if entry["seq"] == 171:
@@ -3404,24 +2818,14 @@ def run_live_capture(
                     journal["live_sub_8e_header"] = result.payload.hex()
                     _write_journal(journal_path, journal)
                 if entry["seq"] == 172:
-                    if (
-                        live_sub_8e_header is None
-                        or result.payload[:6] != live_sub_8e_header
-                    ):
-                        raise SynchronizedProtocolError(
-                            "command 172 table does not repeat command 171 header"
-                        )
+                    if live_sub_8e_header is None or result.payload[:6] != live_sub_8e_header:
+                        raise SynchronizedProtocolError("command 172 table does not repeat command 171 header")
                     live_sub_8e_table = result.payload
                 if entry["seq"] == 172:
                     if live_sub_8e_table is None:
-                        raise SynchronizedProtocolError(
-                            "command 172 completed without a live 0x8e table"
-                        )
+                        raise SynchronizedProtocolError("command 172 completed without a live 0x8e table")
                     if len(preview_data) != EXPECTED_PREVIEW_BYTES:
-                        raise SynchronizedProtocolError(
-                            f"live preview has {len(preview_data)} bytes, expected "
-                            f"{EXPECTED_PREVIEW_BYTES}"
-                        )
+                        raise SynchronizedProtocolError(f"live preview has {len(preview_data)} bytes, expected {EXPECTED_PREVIEW_BYTES}")
                     preview_bytes = bytes(preview_data)
                     preview_sha256 = hashlib.sha256(preview_bytes).hexdigest()
                     table_sha256 = hashlib.sha256(live_sub_8e_table).hexdigest()
@@ -3437,33 +2841,25 @@ def run_live_capture(
                     _write_journal(journal_path, journal)
                     if preview_only:
                         if startup_table is None:
-                            raise SynchronizedProtocolError(
-                                "preview completed without a validated startup frame table"
-                            )
+                            raise SynchronizedProtocolError("preview completed without a validated startup frame table")
                         preview_receipt = {
                             "status": "preview-only-complete",
                             "slot_capacity_hint": startup_table["count"],
-                            "slot_capacity_semantics": (
-                                "scanner-addressable preview slots; not an exposure count"
-                            ),
+                            "slot_capacity_semantics": ("scanner-addressable preview slots; not an exposure count"),
                             "preview_bytes": len(preview_bytes),
                             "preview_sha256": preview_sha256,
                             "table_bytes": len(live_sub_8e_table),
                             "table_sha256": table_sha256,
                             "frame_detection": "deferred-offline",
                         }
-                        _write_json_exclusive(
-                            artifact_paths["mapping"], preview_receipt
-                        )
+                        _write_json_exclusive(artifact_paths["mapping"], preview_receipt)
                         journal["preview_only_receipt"] = preview_receipt
                         journal["status"] = "preview-captured"
                         _write_journal(journal_path, journal)
                         break
                     try:
                         if frame is None:
-                            raise ProtocolError(
-                                "full capture lost its explicit frame binding"
-                            )
+                            raise ProtocolError("full capture lost its explicit frame binding")
                         if batch_mode:
                             assert batch_job is not None
                             batch_selections = _derive_live_batch_selections(
@@ -3471,15 +2867,10 @@ def run_live_capture(
                                 preview_bytes,
                                 live_sub_8e_table,
                                 batch_job.frames,
-                                reviewed_fingerprint=(
-                                    batch_job.reviewed_fingerprint
-                                ),
+                                reviewed_fingerprint=(batch_job.reviewed_fingerprint),
                             )
                             live_selection = batch_selections[0]
-                            journal["batch_prevalidated_frame_selections"] = [
-                                selection.diagnostics()
-                                for selection in batch_selections
-                            ]
+                            journal["batch_prevalidated_frame_selections"] = [selection.diagnostics() for selection in batch_selections]
                         else:
                             live_selection = _derive_live_frame_selection(
                                 active_plan,
@@ -3507,22 +2898,14 @@ def run_live_capture(
                             refusal["diagnostic_artifact_persisted"] = True
                         except Exception as artifact_error:
                             refusal["diagnostic_artifact_persisted"] = False
-                            refusal["diagnostic_artifact_error"] = (
-                                f"{type(artifact_error).__name__}: {artifact_error}"
-                            )
+                            refusal["diagnostic_artifact_error"] = f"{type(artifact_error).__name__}: {artifact_error}"
                         journal["live_frame_selection_refusal"] = refusal
                         _write_journal(journal_path, journal)
                         raise
-                    bound_plan = _bind_plan_to_live_selection(
-                        active_plan, live_selection
-                    )
-                    journal["applied_boundary_offset_rows"] = (
-                        live_selection.applied_boundary_offset_rows
-                    )
+                    bound_plan = _bind_plan_to_live_selection(active_plan, live_selection)
+                    journal["applied_boundary_offset_rows"] = live_selection.applied_boundary_offset_rows
                     journal["resolved_lookup_row"] = live_selection.selected.lookup_row
-                    journal["resolved_native_origin"] = (
-                        live_selection.selected.native_origin
-                    )
+                    journal["resolved_native_origin"] = live_selection.selected.native_origin
                     initial_wire_exposures = _patch_exposure_contract(
                         bound_plan,
                         DYNAMIC_WINDOW_GROUPS[0],
@@ -3535,9 +2918,7 @@ def run_live_capture(
                     for sequence in range(FRAME_TABLE_SEND_SEQUENCE, 608):
                         active_plan[sequence - 1].clear()
                         active_plan[sequence - 1].update(bound_plan[sequence - 1])
-                    _write_json_exclusive(
-                        artifact_paths["mapping"], live_selection.diagnostics()
-                    )
+                    _write_json_exclusive(artifact_paths["mapping"], live_selection.diagnostics())
                     journal["live_frame_selection"] = live_selection.diagnostics()
                     journal["meter_observed_exposures_raw_10ns"] = []
                     journal["meter_layout"] = {
@@ -3547,10 +2928,7 @@ def run_live_capture(
                         "decoded_raster_channel_order": ["R", "G", "B", "IR"],
                         "wire_window_color_order": list(WIRE_METER_COLORS),
                         "wire_color_to_controller_channel": {
-                            str(color): channel
-                            for color, channel in (
-                                WIRE_COLOR_TO_CONTROLLER_CHANNEL.items()
-                            )
+                            str(color): channel for color, channel in (WIRE_COLOR_TO_CONTROLLER_CHANNEL.items())
                         },
                         "sample_byte_order": "big-endian-u16",
                         "row_core_bytes": 2_248,
@@ -3562,54 +2940,31 @@ def run_live_capture(
                     journal["meter_pass_exposures_raw_10ns"] = []
                     journal["meter_pass_commanded_exposures"] = []
                     meter_controller_proposals.clear()
-                    journal["meter_controller_proposals"] = (
-                        meter_controller_proposals
-                    )
+                    journal["meter_controller_proposals"] = meter_controller_proposals
                     journal["meter_controller_seed"] = {
                         "controller_channels_raw_10ns": dict(DEFAULT_EXPOSURES),
-                        "wire_colors_raw_10ns": {
-                            str(color): exposure
-                            for color, exposure in initial_wire_exposures.items()
-                        },
+                        "wire_colors_raw_10ns": {str(color): exposure for color, exposure in initial_wire_exposures.items()},
                     }
                     journal["status"] = "metering"
                     _write_journal(journal_path, journal)
                 if entry["seq"] in METER_GET_WINDOW_SEQUENCES:
-                    group_index = next(
-                        index
-                        for index, group in enumerate(METER_GET_WINDOW_GROUPS)
-                        if entry["seq"] in group
-                    )
+                    group_index = next(index for index, group in enumerate(METER_GET_WINDOW_GROUPS) if entry["seq"] in group)
                     meter_window_payloads[group_index].append(result.payload)
                     if entry["seq"] == METER_GET_WINDOW_GROUPS[group_index][-1]:
                         if live_selection is None:
-                            raise SynchronizedProtocolError(
-                                "meter GET_WINDOW reached without live frame binding"
-                            )
-                        expected_exposures = _window_exposures(
-                            active_plan, DYNAMIC_WINDOW_GROUPS[group_index]
-                        )
+                            raise SynchronizedProtocolError("meter GET_WINDOW reached without live frame binding")
+                        expected_exposures = _window_exposures(active_plan, DYNAMIC_WINDOW_GROUPS[group_index])
                         observed = _validate_live_meter_windows(
                             meter_window_payloads[group_index],
                             expected_origin=live_selection.selected.native_origin,
                             expected_exposures=expected_exposures,
                         )
-                        observed_wire = {
-                            window["color_id"]: window["exposure_raw_10ns"]
-                            for window in observed
-                        }
+                        observed_wire = {window["color_id"]: window["exposure_raw_10ns"] for window in observed}
                         meter_commanded_wire[group_index] = observed_wire
                         observed_named = _controller_exposures_from_wire(observed_wire)
-                        observed_wire_json = {
-                            str(color): exposure
-                            for color, exposure in observed_wire.items()
-                        }
-                        journal["meter_observed_exposures_raw_10ns"].append(
-                            observed_wire_json
-                        )
-                        journal["meter_pass_exposures_raw_10ns"].append(
-                            observed_wire_json
-                        )
+                        observed_wire_json = {str(color): exposure for color, exposure in observed_wire.items()}
+                        journal["meter_observed_exposures_raw_10ns"].append(observed_wire_json)
+                        journal["meter_pass_exposures_raw_10ns"].append(observed_wire_json)
                         journal["meter_pass_commanded_exposures"].append(
                             {
                                 "pass": group_index + 1,
@@ -3626,18 +2981,11 @@ def run_live_capture(
                         raise ProtocolError("meter evidence destination is not open")
                     written = meter_destination.write(result.payload)
                     if written != len(result.payload):
-                        raise SynchronizedProtocolError(
-                            f"short meter file write {written} of "
-                            f"{len(result.payload)} bytes"
-                        )
+                        raise SynchronizedProtocolError(f"short meter file write {written} of {len(result.payload)} bytes")
                     meter_evidence_sha256.update(result.payload)
                     if meter_only:
                         output_sha256.update(result.payload)
-                    group_index = next(
-                        index
-                        for index, group in enumerate(METER_READ_GROUPS)
-                        if entry["seq"] in group
-                    )
+                    group_index = next(index for index, group in enumerate(METER_READ_GROUPS) if entry["seq"] in group)
                     meter_group_bytes[group_index] += len(result.payload)
                     meter_group_payloads[group_index].extend(result.payload)
                     journal["meter_completed_reads"] += 1
@@ -3648,18 +2996,14 @@ def run_live_capture(
                     if entry["seq"] == METER_READ_GROUPS[group_index][-1]:
                         if meter_group_bytes[group_index] != METER_GROUP_BYTES:
                             raise SynchronizedProtocolError(
-                                f"meter pass {group_index + 1} has "
-                                f"{meter_group_bytes[group_index]} bytes; expected "
-                                f"{METER_GROUP_BYTES}"
+                                f"meter pass {group_index + 1} has {meter_group_bytes[group_index]} bytes; expected {METER_GROUP_BYTES}"
                             )
                         meter_destination.flush()
                         os.fsync(meter_destination.fileno())
                         meter_evidence_path = output_path
                         if not meter_only:
                             if meter_sidecar_path is None:
-                                raise ProtocolError(
-                                    "full capture has no meter sidecar path"
-                                )
+                                raise ProtocolError("full capture has no meter sidecar path")
                             meter_evidence_path = meter_sidecar_path
                         _fsync_parent_directory(meter_evidence_path)
                         journal["meter_evidence"] = {
@@ -3672,24 +3016,15 @@ def run_live_capture(
                         _write_journal(journal_path, journal)
                         observed_wire = meter_commanded_wire[group_index]
                         if observed_wire is None:
-                            raise SynchronizedProtocolError(
-                                f"meter pass {group_index + 1} has no validated "
-                                "GET_WINDOW exposure echo"
-                            )
+                            raise SynchronizedProtocolError(f"meter pass {group_index + 1} has no validated GET_WINDOW exposure echo")
                         observation = observe_meter_pass(
                             bytes(meter_group_payloads[group_index]),
                             _controller_exposures_from_wire(observed_wire),
                         )
                         meter_observations.append(observation)
                         if group_index < len(METER_READ_GROUPS) - 1:
-                            previous = (
-                                meter_observations[-2]
-                                if len(meter_observations) > 1
-                                else None
-                            )
-                            proposal = propose_next_exposures(
-                                observation, previous=previous
-                            )
+                            previous = meter_observations[-2] if len(meter_observations) > 1 else None
+                            proposal = propose_next_exposures(observation, previous=previous)
                             proposal_record: dict[str, object] = {
                                 "pass": group_index + 1,
                                 **proposal.to_dict(),
@@ -3697,13 +3032,8 @@ def run_live_capture(
                             meter_controller_proposals.append(proposal_record)
                             _write_journal(journal_path, journal)
                             if not proposal.accepted:
-                                codes = ", ".join(
-                                    refusal.code for refusal in proposal.refusals
-                                )
-                                raise SynchronizedProtocolError(
-                                    f"meter pass {group_index + 1} controller "
-                                    f"refused: {codes}"
-                                )
+                                codes = ", ".join(refusal.code for refusal in proposal.refusals)
+                                raise SynchronizedProtocolError(f"meter pass {group_index + 1} controller refused: {codes}")
                             next_group = group_index + 1
                             patched_wire = _patch_exposure_contract(
                                 active_plan,
@@ -3711,11 +3041,8 @@ def run_live_capture(
                                 METER_GET_WINDOW_GROUPS[next_group],
                                 proposal.proposed_exposures,
                             )
-                            proposal_record[
-                                "applied_to_next_pass_wire_colors_raw_10ns"
-                            ] = {
-                                str(color): exposure
-                                for color, exposure in patched_wire.items()
+                            proposal_record["applied_to_next_pass_wire_colors_raw_10ns"] = {
+                                str(color): exposure for color, exposure in patched_wire.items()
                             }
                             _write_journal(journal_path, journal)
                         else:
@@ -3723,20 +3050,11 @@ def run_live_capture(
                                 observation,
                                 previous=meter_observations[-2],
                             )
-                            journal["meter_controller_final_result"] = (
-                                final_result.to_dict()
-                            )
+                            journal["meter_controller_final_result"] = final_result.to_dict()
                             _write_journal(journal_path, journal)
-                            if (
-                                not final_result.accepted
-                                or final_result.final_exposures is None
-                            ):
-                                codes = ", ".join(
-                                    refusal.code for refusal in final_result.refusals
-                                )
-                                raise SynchronizedProtocolError(
-                                    f"meter pass 3 final controller refused: {codes}"
-                                )
+                            if not final_result.accepted or final_result.final_exposures is None:
+                                codes = ", ".join(refusal.code for refusal in final_result.refusals)
+                                raise SynchronizedProtocolError(f"meter pass 3 final controller refused: {codes}")
                             final_wire = _patch_exposure_contract(
                                 active_plan,
                                 DYNAMIC_WINDOW_GROUPS[-1],
@@ -3745,13 +3063,8 @@ def run_live_capture(
                             )
                             final_wire_exposures = dict(final_wire)
                             journal["meter_final_exposures"] = {
-                                "controller_channels_raw_10ns": dict(
-                                    final_result.final_exposures
-                                ),
-                                "wire_colors_raw_10ns": {
-                                    str(color): exposure
-                                    for color, exposure in final_wire.items()
-                                },
+                                "controller_channels_raw_10ns": dict(final_result.final_exposures),
+                                "wire_colors_raw_10ns": {str(color): exposure for color, exposure in final_wire.items()},
                             }
                             final_controller_accepted = True
                             _write_journal(journal_path, journal)
@@ -3759,37 +3072,23 @@ def run_live_capture(
 
                 if entry["seq"] == METER_STOP_SEQUENCE:
                     if live_selection is None:
-                        raise SynchronizedProtocolError(
-                            "meter capture reached its stop without live frame binding"
-                        )
+                        raise SynchronizedProtocolError("meter capture reached its stop without live frame binding")
                     if any(size != METER_GROUP_BYTES for size in meter_group_bytes):
-                        raise SynchronizedProtocolError(
-                            f"meter groups have sizes {meter_group_bytes}, expected "
-                            f"{METER_GROUP_BYTES} each"
-                        )
+                        raise SynchronizedProtocolError(f"meter groups have sizes {meter_group_bytes}, expected {METER_GROUP_BYTES} each")
                     journal["meter_group_bytes"] = meter_group_bytes
-                    journal["meter_group_offsets"] = [
-                        index * METER_GROUP_BYTES
-                        for index in range(len(METER_READ_GROUPS))
-                    ]
+                    journal["meter_group_offsets"] = [index * METER_GROUP_BYTES for index in range(len(METER_READ_GROUPS))]
                     meter_evidence = b"".join(meter_group_payloads)
                     if len(meter_evidence) != METER_CAPTURE_BYTES:
                         raise SynchronizedProtocolError(
-                            f"raw meter evidence has {len(meter_evidence)} bytes, "
-                            f"expected {METER_CAPTURE_BYTES}"
+                            f"raw meter evidence has {len(meter_evidence)} bytes, expected {METER_CAPTURE_BYTES}"
                         )
                     meter_sha256 = hashlib.sha256(meter_evidence).hexdigest()
                     if meter_sha256 != meter_evidence_sha256.hexdigest():
-                        raise SynchronizedProtocolError(
-                            "streamed meter evidence digest disagrees with "
-                            "in-memory pass assembly"
-                        )
+                        raise SynchronizedProtocolError("streamed meter evidence digest disagrees with in-memory pass assembly")
                     meter_evidence_path = output_path
                     if not meter_only:
                         if meter_sidecar_path is None:
-                            raise ProtocolError(
-                                "full capture has no meter sidecar path"
-                            )
+                            raise ProtocolError("full capture has no meter sidecar path")
                         meter_evidence_path = meter_sidecar_path
                     journal["meter_evidence"] = {
                         "path": str(meter_evidence_path.resolve()),
@@ -3807,9 +3106,7 @@ def run_live_capture(
                     meter_output.flush()
                     os.fsync(meter_output.fileno())
                     if os.fstat(meter_output.fileno()).st_size != METER_CAPTURE_BYTES:
-                        raise SynchronizedProtocolError(
-                            "meter sidecar size disagrees with completed evidence"
-                        )
+                        raise SynchronizedProtocolError("meter sidecar size disagrees with completed evidence")
                     journal["meter_evidence_persisted_before_fine_arm"] = True
                     meter_evidence_persisted = True
                     _write_journal(journal_path, journal)
@@ -3818,28 +3115,17 @@ def run_live_capture(
                 fine_windows = []
             else:
                 if live_selection is None:
-                    raise SynchronizedProtocolError(
-                        "fine capture reached without live frame binding"
-                    )
+                    raise SynchronizedProtocolError("fine capture reached without live frame binding")
                 if not final_controller_accepted or not meter_evidence_persisted:
-                    raise SynchronizedProtocolError(
-                        "fine capture reached without accepted metering evidence"
-                    )
+                    raise SynchronizedProtocolError("fine capture reached without accepted metering evidence")
                 fine_origin = live_selection.selected.native_origin
                 final_windows: list[WindowBlock] = []
                 for sequence in DYNAMIC_WINDOW_GROUPS[-1]:
-                    window = decode_window_block(
-                        bytes.fromhex(_entry(active_plan, sequence)["data_out"])
-                    )
+                    window = decode_window_block(bytes.fromhex(_entry(active_plan, sequence)["data_out"]))
                     if window is None:
-                        raise ProtocolError(
-                            "final SET_WINDOW exposure contract is malformed"
-                        )
+                        raise ProtocolError("final SET_WINDOW exposure contract is malformed")
                     final_windows.append(window)
-                expected_exposures = {
-                    window["color_id"]: window["exposure_raw_10ns"]
-                    for window in final_windows
-                }
+                expected_exposures = {window["color_id"]: window["exposure_raw_10ns"] for window in final_windows}
                 fine_windows = _validate_live_fine_windows(
                     fine_window_payloads,
                     expected_origin=fine_origin,
@@ -3884,9 +3170,7 @@ def run_live_capture(
                         ready_required = True
                     written = output.write(result.payload)
                     if written != len(result.payload):
-                        raise SynchronizedProtocolError(
-                            f"short file write {written} of {len(result.payload)} bytes"
-                        )
+                        raise SynchronizedProtocolError(f"short file write {written} of {len(result.payload)} bytes")
                     output_sha256.update(result.payload)
                     journal["completed_reads"] = read_index + 1
                     journal["completed_bytes"] += len(result.payload)
@@ -3904,15 +3188,11 @@ def run_live_capture(
         journal["output_sha256"] = output_sha256.hexdigest()
 
         if journal["completed_bytes"] != expected_bytes:
-            raise SynchronizedProtocolError(
-                f"final size {journal['completed_bytes']} != expected {expected_bytes}"
-            )
+            raise SynchronizedProtocolError(f"final size {journal['completed_bytes']} != expected {expected_bytes}")
         disk_bytes = output_path.stat().st_size
         journal["disk_bytes"] = disk_bytes
         if disk_bytes != expected_bytes:
-            raise SynchronizedProtocolError(
-                f"file size {disk_bytes} != expected {expected_bytes}"
-            )
+            raise SynchronizedProtocolError(f"file size {disk_bytes} != expected {expected_bytes}")
         journal["status"] = "teardown"
         _write_journal(journal_path, journal)
         at_transaction_boundary = False
@@ -3928,14 +3208,8 @@ def run_live_capture(
             assert continuation_plan_sha256 is not None
             assert session_journal is not None
             assert session_journal_path is not None
-            if (
-                live_sub_8e_table is None
-                or len(preview_data) != EXPECTED_PREVIEW_BYTES
-                or batch_selections is None
-            ):
-                raise SynchronizedProtocolError(
-                    "batch first frame lost its retained roll-index evidence"
-                )
+            if live_sub_8e_table is None or len(preview_data) != EXPECTED_PREVIEW_BYTES or batch_selections is None:
+                raise SynchronizedProtocolError("batch first frame lost its retained roll-index evidence")
 
             journal["ack_nonce"] = secrets.token_hex(16)
             journal["frame_complete"] = True
@@ -4066,13 +3340,10 @@ def run_live_capture(
             cleanup_scan_active = batch_lifecycle.scan_active
             cleanup_ready_required = batch_lifecycle.ready_required
             cleanup_boundary = batch_lifecycle.at_transaction_boundary
-        synchronized = (
-            cleanup_boundary or isinstance(error, SynchronizedProtocolError)
-        ) and not isinstance(error, DesynchronizedProtocolError)
-        release_already_attempted = bool(
-            session_journal is not None
-            and session_journal.get("unit_release_attempts") == 1
+        synchronized = (cleanup_boundary or isinstance(error, SynchronizedProtocolError)) and not isinstance(
+            error, DesynchronizedProtocolError
         )
+        release_already_attempted = bool(session_journal is not None and session_journal.get("unit_release_attempts") == 1)
         if (
             synchronized
             and ep_out is not None
@@ -4088,16 +3359,9 @@ def run_live_capture(
                 reserved=reserved,
             )
         cleanup_complete = journal.get("cleanup", {}).get("complete", False)
-        no_cleanup_needed = (
-            synchronized
-            and not reserved
-            and not cleanup_scan_active
-            and not cleanup_ready_required
-        )
+        no_cleanup_needed = synchronized and not reserved and not cleanup_scan_active and not cleanup_ready_required
         recovery_required = (
-            "none"
-            if synchronized and (cleanup_complete or no_cleanup_needed)
-            else "power-cycle scanner before another attempt"
+            "none" if synchronized and (cleanup_complete or no_cleanup_needed) else "power-cycle scanner before another attempt"
         )
         if release_already_attempted and reserved:
             recovery_required = "power-cycle scanner before another attempt"
@@ -4108,19 +3372,13 @@ def run_live_capture(
                 session_journal["cleanup"] = cleanup
             if cleanup.get("release_attempted") is True:
                 session_journal["unit_release_attempts"] = 1
-                session_journal["unit_released"] = (
-                    cleanup.get("release_succeeded") is True
-                )
+                session_journal["unit_released"] = cleanup.get("release_succeeded") is True
             session_journal.update(
                 {
                     "error": f"{type(error).__name__}: {error}",
                     "finished_unix": time.time(),
                     "recovery_required": recovery_required,
-                    "status": (
-                        "interrupted"
-                        if isinstance(error, KeyboardInterrupt)
-                        else "failed"
-                    ),
+                    "status": ("interrupted" if isinstance(error, KeyboardInterrupt) else "failed"),
                 }
             )
             try:
@@ -4133,9 +3391,7 @@ def run_live_capture(
         # stream, so a later ACK/continuation/release failure belongs only in
         # the batch session receipt.
         if not frame_journal_finalized:
-            journal["status"] = (
-                "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
-            )
+            journal["status"] = "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
             journal["error"] = f"{type(error).__name__}: {error}"
             journal["recovery_required"] = recovery_required
             journal["finished_unix"] = time.time()
@@ -4162,16 +3418,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--plan",
         type=Path,
-        default=Path(
-            str(files(DATA_PACKAGE).joinpath("replay-first-rgbi4-plan.jsonl"))
-        ),
+        default=Path(str(files(DATA_PACKAGE).joinpath("replay-first-rgbi4-plan.jsonl"))),
     )
     parser.add_argument(
         "--manifest",
         type=Path,
-        default=Path(
-            str(files(DATA_PACKAGE).joinpath("replay-first-rgbi4-manifest.json"))
-        ),
+        default=Path(str(files(DATA_PACKAGE).joinpath("replay-first-rgbi4-manifest.json"))),
     )
     parser.add_argument(
         "--batch-job",
@@ -4195,10 +3447,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         type=int,
         choices=(EXPECTED_FINE_READS,),
         default=EXPECTED_FINE_READS,
-        help=(
-            "fine mode always drains the complete 2,980-READ stream; "
-            "partial live probes are disabled"
-        ),
+        help=("fine mode always drains the complete 2,980-READ stream; partial live probes are disabled"),
     )
     parser.add_argument(
         "--confirm-full-capture",
@@ -4215,28 +3464,19 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--boundary-offset-rows",
         type=int,
         default=0,
-        help=(
-            "operator boundary adjustment in 97-dpi preview rows; frame 1 "
-            "accepts 0..144 and later frames accept -144..144"
-        ),
+        help=("operator boundary adjustment in 97-dpi preview rows; frame 1 accepts 0..144 and later frames accept -144..144"),
     )
     parser.add_argument(
         "--expected-frame-count",
         type=int,
         choices=range(2, 41),
-        help=(
-            "optional operator label for diagnostics; never changes aligned "
-            "candidate-slot geometry"
-        ),
+        help=("optional operator label for diagnostics; never changes aligned candidate-slot geometry"),
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--meter-only",
         action="store_true",
-        help=(
-            "capture three guarded 285-dpi RGB+IR metering rasters and stop "
-            "before the 4000-dpi fine arm; requires --frame"
-        ),
+        help=("capture three guarded 285-dpi RGB+IR metering rasters and stop before the 4000-dpi fine arm; requires --frame"),
     )
     mode.add_argument(
         "--preview-only",
@@ -4275,9 +3515,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 args.session_journal,
             )
         ):
-            raise ProtocolError(
-                "--batch-job, --continuation-plan, and --session-journal are inseparable"
-            )
+            raise ProtocolError("--batch-job, --continuation-plan, and --session-journal are inseparable")
         if (
             args.output is not None
             or args.journal is not None
@@ -4288,16 +3526,10 @@ def main(argv: Sequence[str] | None = None) -> None:
             or args.preview_only
             or args.confirm_full_capture
         ):
-            raise ProtocolError(
-                "batch capture owns frame, output, journal, and mode arguments"
-            )
+            raise ProtocolError("batch capture owns frame, output, journal, and mode arguments")
         continuation_payload = args.continuation_plan.read_bytes()
-        continuation_plan_sha256 = hashlib.sha256(
-            continuation_payload
-        ).hexdigest()
-        continuation_plan = verify_canonical_continuation_plan(
-            continuation_payload
-        )
+        continuation_plan_sha256 = hashlib.sha256(continuation_payload).hexdigest()
+        continuation_plan = verify_canonical_continuation_plan(continuation_payload)
         batch_job = load_validated_batch_job(
             args.batch_job,
             expected_plan_sha256=plan_sha256,
@@ -4305,9 +3537,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
         expected_session_journal = batch_job.root / "session-journal.json"
         if args.session_journal.resolve() != expected_session_journal.resolve():
-            raise ProtocolError(
-                "batch session journal must be session-journal.json in the job root"
-            )
+            raise ProtocolError("batch session journal must be session-journal.json in the job root")
         first_frame = batch_job.frames[0]
         output = first_frame.output
         journal = first_frame.journal
@@ -4359,10 +3589,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         output = HERE / "rgbi4-full-frame.bin"
     journal = args.journal or output.with_suffix(".json")
     if args.preview_only:
-        print(
-            "validated preview-only plan: persist whole-roll preview and "
-            "transport table; hard stop before frame binding and metering"
-        )
+        print("validated preview-only plan: persist whole-roll preview and transport table; hard stop before frame binding and metering")
     elif args.meter_only:
         print(
             "validated guarded meter plan: "
@@ -4370,11 +3597,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             f"{METER_CAPTURE_BYTES} bytes; hard stop before fine SET_WINDOW"
         )
     else:
-        print(
-            "validated RGBI4x plan: "
-            f"selected {args.reads} x {target['request_len']} = "
-            f"{args.reads * target['request_len']} bytes"
-        )
+        print(f"validated RGBI4x plan: selected {args.reads} x {target['request_len']} = {args.reads * target['request_len']} bytes")
     if not args.live:
         print("dry run only; scanner was not accessed")
         return

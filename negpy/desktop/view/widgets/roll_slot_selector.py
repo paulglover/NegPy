@@ -157,11 +157,7 @@ class _RollSlotDelegate(QStyledItemDelegate):
             badge = QRect(frame.right() - badge_size - 5, frame.top() + 5, badge_size, badge_size)
             painter.setPen(QPen(QColor("#201A0D"), 1))
             painter.setBrush(
-                self._BLOCKING
-                if warning_state == "blocking"
-                else self._REVIEWED
-                if warning_state == "reviewed"
-                else self._WARNING
+                self._BLOCKING if warning_state == "blocking" else self._REVIEWED if warning_state == "reviewed" else self._WARNING
             )
             painter.drawEllipse(badge)
             badge_font = painter.font()
@@ -419,11 +415,7 @@ class RollSlotSelector(QWidget):
         self.scan_material_combo.setObjectName("roll_scan_material")
         self.scan_material_combo.setAccessibleName("Scan material")
         for material in ScanMaterial:
-            label = (
-                "Colour negative (C-41)"
-                if material is ScanMaterial.COLOR_NEGATIVE
-                else material.value
-            )
+            label = "Colour negative (C-41)" if material is ScanMaterial.COLOR_NEGATIVE else material.value
             self.scan_material_combo.addItem(label, material.value)
         self.scan_material_status_label = QLabel()
         self.scan_material_status_label.setObjectName("roll_scan_material_status")
@@ -517,9 +509,7 @@ class RollSlotSelector(QWidget):
         self.storage_estimate_label.setObjectName("roll_storage_estimate")
         self.storage_estimate_label.setAccessibleName("Estimated roll scan storage")
         self.storage_estimate_label.setWordWrap(True)
-        self.storage_estimate_label.setStyleSheet(
-            f"color: {THEME.text_muted}; font-size: {THEME.font_size_xs}px;"
-        )
+        self.storage_estimate_label.setStyleSheet(f"color: {THEME.text_muted}; font-size: {THEME.font_size_xs}px;")
         self._available_storage_bytes: int | None = None
 
         actions = QHBoxLayout()
@@ -655,9 +645,7 @@ class RollSlotSelector(QWidget):
         """Show advisory output-space context and enforce the worker's minimum."""
 
         if available_bytes is not None and (
-            isinstance(available_bytes, bool)
-            or not isinstance(available_bytes, int)
-            or available_bytes < 0
+            isinstance(available_bytes, bool) or not isinstance(available_bytes, int) or available_bytes < 0
         ):
             raise ValueError("available storage must be a non-negative integer or None")
         self._available_storage_bytes = available_bytes
@@ -721,11 +709,7 @@ class RollSlotSelector(QWidget):
 
     def _sync_review_approval_ui(self) -> None:
         current = self._selection_model().currentIndex()
-        state = (
-            self.model.data(current, RollSlotModel.WARNING_STATE_ROLE)
-            if current.isValid()
-            else "none"
-        )
+        state = self.model.data(current, RollSlotModel.WARNING_STATE_ROLE) if current.isValid() else "none"
         visible = state in {"blocking", "reviewed"}
         self.review_approval_check.setVisible(visible)
         blocker = QSignalBlocker(self.review_approval_check)
@@ -766,15 +750,9 @@ class RollSlotSelector(QWidget):
         ]
         required_storage = self._required_storage_bytes(selected)
         insufficient_storage = (
-            selected > 0 and self._available_storage_bytes is not None
-            and self._available_storage_bytes < required_storage
+            selected > 0 and self._available_storage_bytes is not None and self._available_storage_bytes < required_storage
         )
-        self.scan_button.setEnabled(
-            selected > 0
-            and not unconfirmed
-            and not unreviewed
-            and not insufficient_storage
-        )
+        self.scan_button.setEnabled(selected > 0 and not unconfirmed and not unreviewed and not insufficient_storage)
         if unconfirmed:
             tooltip = "Reload each edited thumbnail before scanning"
         elif unreviewed:
@@ -796,16 +774,8 @@ class RollSlotSelector(QWidget):
 
         final_per_frame, scratch_bytes, _required_floor = self._storage_budget()
         final_mib = round(selected * final_per_frame / 1024**2)
-        scratch = (
-            f"{round(scratch_bytes / 1024**2)} MiB"
-            if scratch_bytes
-            else "none"
-        )
-        free = (
-            "free space unknown"
-            if self._available_storage_bytes is None
-            else f"{self._format_gib(self._available_storage_bytes)} free"
-        )
+        scratch = f"{round(scratch_bytes / 1024**2)} MiB" if scratch_bytes else "none"
+        free = "free space unknown" if self._available_storage_bytes is None else f"{self._format_gib(self._available_storage_bytes)} free"
         noun = "frame" if selected == 1 else "frames"
         required_storage = self._required_storage_bytes(selected)
         self.storage_estimate_label.setText(
@@ -863,23 +833,16 @@ class RollSlotSelector(QWidget):
     def _sync_scan_material_ui(self) -> None:
         if self.scan_material().captures_infrared:
             self.scan_material_status_label.setText("Full quality: 4000 dpi · 16-bit · RGB 4× + IR")
-            self.ir_repair_status_label.setText(
-                "IR repair: On after import · scanner-linear master stays unchanged"
-            )
+            self.ir_repair_status_label.setText("IR repair: On after import · scanner-linear master stays unchanged")
             self.ir_repair_status_label.setProperty("irRepairState", "on")
             self.ir_repair_status_label.setStyleSheet(
-                f"color: {THEME.status_success}; font-size: {THEME.font_size_xs}px; "
-                f"font-weight: {THEME.weight_semibold};"
+                f"color: {THEME.status_success}; font-size: {THEME.font_size_xs}px; font-weight: {THEME.weight_semibold};"
             )
         else:
             self.scan_material_status_label.setText("Full quality: 4000 dpi · 16-bit · RGB only, 4×")
-            self.ir_repair_status_label.setText(
-                "IR repair: Off · no infrared channel is captured"
-            )
+            self.ir_repair_status_label.setText("IR repair: Off · no infrared channel is captured")
             self.ir_repair_status_label.setProperty("irRepairState", "off")
-            self.ir_repair_status_label.setStyleSheet(
-                f"color: {THEME.text_muted}; font-size: {THEME.font_size_xs}px;"
-            )
+            self.ir_repair_status_label.setStyleSheet(f"color: {THEME.text_muted}; font-size: {THEME.font_size_xs}px;")
 
     def _selection_model(self) -> QItemSelectionModel:
         selection_model = self.grid.selectionModel()

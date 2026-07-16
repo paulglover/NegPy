@@ -556,10 +556,7 @@ def test_roll_selector_does_not_compete_for_the_window_escape_shortcut(
     selector = _shown_selector(qapp, 3)
     try:
         escape = QKeySequence(Qt.Key.Key_Escape)
-        assert all(
-            shortcut.key() != escape
-            for shortcut in selector.findChildren(QShortcut)
-        )
+        assert all(shortcut.key() != escape for shortcut in selector.findChildren(QShortcut))
     finally:
         selector.close()
 

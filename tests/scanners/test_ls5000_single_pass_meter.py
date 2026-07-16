@@ -159,9 +159,7 @@ def test_predictive_ceiling_hold_is_not_refused_as_clipped_increase() -> None:
     image = _textured((50_000,) * 4)
     image[:2, :25, :] = 64_000
 
-    proposal = propose_next_exposures(
-        observe_meter_pass(_payload(image), DEFAULT_EXPOSURES)
-    )
+    proposal = propose_next_exposures(observe_meter_pass(_payload(image), DEFAULT_EXPOSURES))
 
     assert proposal.proposed_exposures == DEFAULT_EXPOSURES
     for channel in CHANNELS:

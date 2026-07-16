@@ -18,7 +18,7 @@ from negpy.infrastructure.scanners.ls5000_single_pass.capture_process import (
 from negpy.infrastructure.scanners.ls5000_single_pass.continuation_plan import (
     CANONICAL_CONTINUATION_PLAN_SHA256,
 )
-from negpy.infrastructure.tiff_contract import has_linear_scanner_rgb_marker
+from negpy.infrastructure.loaders.tiff_loader import TiffLoader
 from negpy.services.scanning.ls5000_single_pass_workflow import (
     LS5000SinglePassWorkflow,
     PackedCaptureContract,
@@ -276,8 +276,10 @@ def test_finalizes_explicit_tail_slot_without_treating_roll_count_as_a_gate(tmp_
     ir_path = completed.output_paths["ir"]
     np.testing.assert_array_equal(tifffile.imread(rgb_path), np.rot90(decoded, k=1)[..., :3])
     np.testing.assert_array_equal(tifffile.imread(ir_path), np.rot90(decoded, k=1)[..., 3])
-    with tifffile.TiffFile(rgb_path) as tiff:
-        assert has_linear_scanner_rgb_marker(tiff.pages[0].tags)
+    # The RGB master is scanner-linear: untagged uint16, which TiffLoader must
+    # hand back without applying a transfer function.
+    _, metadata = TiffLoader().load(str(rgb_path))
+    assert metadata["color_space"] is None
 
     manifest = json.loads(completed.manifest_path.read_text(encoding="utf-8"))
     assert manifest["identity"]["selected_slot"] == 39
@@ -366,31 +368,26 @@ def test_finalizes_explicit_batch_frame_while_shared_reservation_is_retained(
     assert manifest["capture"]["unit_released"] is False
     assert manifest["capture"]["session_reservation_retained"] is True
     assert manifest["capture"]["batch_session"]["session_id"] == batch_session_id
-    assert (
-        manifest["capture"]["continuation_plan_sha256"]
-        == CANONICAL_CONTINUATION_PLAN_SHA256
-    )
+    assert manifest["capture"]["continuation_plan_sha256"] == CANONICAL_CONTINUATION_PLAN_SHA256
 
 
 @pytest.mark.parametrize(
     ("mutate", "message"),
     [
         (
-            lambda journal: journal["live_frame_selection"]["roll_identity"][
-                "comparison"
-            ].update(matches=False, reason="visual-content-mismatch"),
+            lambda journal: journal["live_frame_selection"]["roll_identity"]["comparison"].update(
+                matches=False, reason="visual-content-mismatch"
+            ),
             "roll fingerprint comparison",
         ),
         (
-            lambda journal: journal["live_frame_selection"]["roll_identity"].update(
-                fresh_fingerprint_sha256="bad"
-            ),
+            lambda journal: journal["live_frame_selection"]["roll_identity"].update(fresh_fingerprint_sha256="bad"),
             "fresh roll fingerprint",
         ),
         (
-            lambda journal: journal["live_frame_selection"]["roll_identity"][
-                "selected_slot_comparison"
-            ].update(matches=False, reason="selected-visual-content-mismatch"),
+            lambda journal: journal["live_frame_selection"]["roll_identity"]["selected_slot_comparison"].update(
+                matches=False, reason="selected-visual-content-mismatch"
+            ),
             "selected-slot roll fingerprint",
         ),
         (

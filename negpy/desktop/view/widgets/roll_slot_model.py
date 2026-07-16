@@ -174,8 +174,7 @@ class RollSlotModel(QAbstractListModel):
             elif state == "reviewed":
                 heading = "Reviewed blocking warning:"
                 consequence = (
-                    "The operator reviewed this thumbnail. The live safety recheck still runs "
-                    "and may stop before full-quality capture."
+                    "The operator reviewed this thumbnail. The live safety recheck still runs and may stop before full-quality capture."
                 )
             else:
                 heading = "Advisory preview warning:"

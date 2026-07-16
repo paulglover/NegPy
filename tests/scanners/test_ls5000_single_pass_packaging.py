@@ -153,9 +153,7 @@ def test_all_negpy_packages_and_plan_resource_are_declared_for_distribution() ->
     discovery = pyproject["tool"]["setuptools"]["packages"]["find"]
     data_package = "negpy.infrastructure.scanners.ls5000_single_pass.data"
     pyinstaller_resource = "negpy/infrastructure/scanners/ls5000_single_pass/data"
-    pyinstaller_worker = (
-        "--hidden-import=negpy.infrastructure.scanners.ls5000_single_pass.worker"
-    )
+    pyinstaller_worker = "--hidden-import=negpy.infrastructure.scanners.ls5000_single_pass.worker"
     assert discovery == {"include": ["negpy*"], "namespaces": False}
     assert pyproject["tool"]["setuptools"]["package-data"][data_package] == [
         "*.json",
@@ -163,9 +161,7 @@ def test_all_negpy_packages_and_plan_resource_are_declared_for_distribution() ->
     ]
     assert pyinstaller_resource in build_script
     assert pyinstaller_worker in build_script
-    assert "_dispatch_capture_helper(sys.argv)" in (
-        REPO / "negpy/desktop/main.py"
-    ).read_text(encoding="utf-8")
+    assert "_dispatch_capture_helper(sys.argv)" in (REPO / "negpy/desktop/main.py").read_text(encoding="utf-8")
 
 
 def test_built_wheel_contains_and_imports_representative_application_packages(tmp_path: Path) -> None:

@@ -1309,21 +1309,19 @@ class TestBuildScanParams(unittest.TestCase):
 
     def test_partial_geometry_subframe_only_raises(self):
         with self.assertRaises(ValueError):
-            AppController.build_scan_params(
-                dpi=4000, depth=16, capture_ir=True, autofocus=True, samples_per_scan=4, subframe_mm=6.35
-            )
+            AppController.build_scan_params(dpi=4000, depth=16, capture_ir=True, autofocus=True, samples_per_scan=4, subframe_mm=6.35)
 
     def test_partial_geometry_br_y_only_raises(self):
         with self.assertRaises(ValueError):
-            AppController.build_scan_params(
-                dpi=4000, depth=16, capture_ir=True, autofocus=True, samples_per_scan=4, br_y_device_px=5003
-            )
+            AppController.build_scan_params(dpi=4000, depth=16, capture_ir=True, autofocus=True, samples_per_scan=4, br_y_device_px=5003)
 
     def test_defaults_match_plain_scan_params_defaults(self):
         """frame/auto_exposure/registered geometry are all opt-in — omitting
         them must reproduce a plain ScanParams(...) with no archival extras."""
         params = AppController.build_scan_params(dpi=1200, depth=8, capture_ir=False, autofocus=False, samples_per_scan=1)
         self.assertEqual(params, ScanParams(dpi=1200, depth=8, capture_ir=False, autofocus=False, samples_per_scan=1))
+
+
 class TestRetouchPersistence(unittest.TestCase):
     """Regression: heal/scratch edits must persist=True like every other discrete
     canvas action (e.g. _handle_wb_pick) — otherwise select_file's "save before

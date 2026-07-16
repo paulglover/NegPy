@@ -43,10 +43,7 @@ def _toggle_contact_sheet_mark(controller, window, mark: str) -> None:
     """Keep asset culling shortcuts away from scanner-slot previews."""
 
     workspace = getattr(window, "central_workspace", None)
-    if (
-        workspace is not None
-        and workspace.is_showing_roll_preview() is True
-    ):
+    if workspace is not None and workspace.is_showing_roll_preview() is True:
         return
     controller.session.toggle_mark(mark)
 

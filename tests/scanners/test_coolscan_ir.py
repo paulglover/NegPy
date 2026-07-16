@@ -1936,10 +1936,7 @@ class TestRegisteredGeometry:
                 threading.Event(),
             )
 
-        assert not any(
-            event[0] == "set" and event[1] in {"frame", "subframe", "br_y"}
-            for event in dev.events
-        )
+        assert not any(event[0] == "set" and event[1] in {"frame", "subframe", "br_y"} for event in dev.events)
         assert ("start",) not in dev.events
 
     def test_ls5000_bw_recipe_refuses_wrong_metadata_before_payload_read(

@@ -45,6 +45,4 @@ def require_sequence_varying_scan_filename(
     current = render_scan_filename(pattern, date, sequence, slot=slot)
     following = render_scan_filename(pattern, date, sequence + 1, slot=slot)
     if current == following:
-        raise ValueError(
-            "filename pattern must produce a different basename when seq changes"
-        )
+        raise ValueError("filename pattern must produce a different basename when seq changes")

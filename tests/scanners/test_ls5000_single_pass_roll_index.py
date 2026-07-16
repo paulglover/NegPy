@@ -102,9 +102,7 @@ def test_complete_index_bytes_decode_every_rgb_row_and_validate_sync() -> None:
 def test_complete_index_accepts_the_stable_observed_odd_housekeeping_variant() -> None:
     rgb = np.arange(20 * 96 * 3, dtype=np.uint16).reshape(20, 96, 3)
     rows = np.frombuffer(_encode_index(rgb), dtype=">u2").copy().reshape(20, -1)
-    variant = (
-        np.arange(roll.INDEX_TRAILER_WORDS, dtype=np.uint16) * 6 + 8
-    ).astype(np.uint16)
+    variant = (np.arange(roll.INDEX_TRAILER_WORDS, dtype=np.uint16) * 6 + 8).astype(np.uint16)
     rows[1::2, roll.INDEX_RGB_WORDS_PER_ROW :] = variant
     stream = rows.astype(">u2", copy=False).tobytes()
     geometry = roll.IndexGeometry(97, 4000, 41, 3946, 20, 96, 20, 2048, len(stream))
@@ -162,10 +160,7 @@ def test_variable_leader_and_trailer_are_visible_without_guessing_roll_count(
     assert detection.candidate_slot_count == candidate_slots
     assert detection.confidence == "high"
     assert detection.pitch_rows == pytest.approx(143.0, abs=0.25)
-    assert all(
-        min(abs(item.output_row - expected) for item in detection.boundaries) <= 1
-        for expected in boundaries
-    )
+    assert all(min(abs(item.output_row - expected) for item in detection.boundaries) <= 1 for expected in boundaries)
 
 
 def test_channel_gain_changes_do_not_move_detected_boundaries() -> None:

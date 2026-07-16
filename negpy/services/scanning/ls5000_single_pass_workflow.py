@@ -46,7 +46,6 @@ from negpy.infrastructure.scanners.ls5000_single_pass.capture_process import (
     ManualFrameApproval,
 )
 from negpy.infrastructure.scanners.result import ScanResult, SplitIrAlignment
-from negpy.infrastructure.tiff_contract import has_linear_scanner_rgb_marker
 from negpy.services.scanning.quality import (
     FocusDetailTelemetry,
     ScanClippingTelemetry,
@@ -182,14 +181,8 @@ class SinglePassAttempt:
         if type(self.worker_returncode) is not int:
             raise TypeError("worker return code must be an integer")
         minimum_offset = 0 if self.selected_slot == 1 else -144
-        if (
-            type(self.boundary_offset_rows) is not int
-            or not minimum_offset <= self.boundary_offset_rows <= 144
-        ):
-            raise ValueError(
-                f"slot {self.selected_slot} boundary offset must be an integer "
-                f"in {minimum_offset}..144"
-            )
+        if type(self.boundary_offset_rows) is not int or not minimum_offset <= self.boundary_offset_rows <= 144:
+            raise ValueError(f"slot {self.selected_slot} boundary offset must be an integer in {minimum_offset}..144")
         object.__setattr__(self, "batch_selected_slots", tuple(self.batch_selected_slots))
         batch_values = (
             self.batch_session_id,
@@ -200,9 +193,7 @@ class SinglePassAttempt:
             return
         if any(value is None for value in batch_values):
             raise ValueError("batch attempt identity must be complete or absent")
-        if not isinstance(self.batch_session_id, str) or not _SAFE_ID.fullmatch(
-            self.batch_session_id
-        ):
+        if not isinstance(self.batch_session_id, str) or not _SAFE_ID.fullmatch(self.batch_session_id):
             raise ValueError("batch_session_id must be filesystem-safe")
         if (
             type(self.batch_frame_index) is not int
@@ -212,8 +203,7 @@ class SinglePassAttempt:
             raise ValueError("batch frame index must be inside the batch total")
         if (
             len(self.batch_selected_slots) != self.batch_frame_total
-            or tuple(sorted(set(self.batch_selected_slots)))
-            != self.batch_selected_slots
+            or tuple(sorted(set(self.batch_selected_slots))) != self.batch_selected_slots
             or any(type(slot) is not int or not 1 <= slot <= 40 for slot in self.batch_selected_slots)
         ):
             raise ValueError("batch selected slots must be ordered, unique, and complete")
@@ -388,12 +378,7 @@ def _require_exact(journal: Mapping[str, Any], key: str, expected: object) -> No
 
 
 def _finite_number(value: object, *, minimum: float = 0.0) -> bool:
-    return (
-        not isinstance(value, bool)
-        and isinstance(value, (int, float))
-        and math.isfinite(float(value))
-        and float(value) >= minimum
-    )
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(float(value)) and float(value) >= minimum
 
 
 def _validate_quality_control_evidence(raw: object) -> None:
@@ -406,20 +391,16 @@ def _validate_quality_control_evidence(raw: object) -> None:
     clipping = cast(dict[str, Any], clipping)
     fractions = clipping.get("fractions")
     if (
-        set(clipping)
-        != {"clip_level", "fractions", "warning", "warning_fraction"}
+        set(clipping) != {"clip_level", "fractions", "warning", "warning_fraction"}
         or type(fractions) is not list
         or len(fractions) != 3
-        or not all(
-            _finite_number(value) and float(value) <= 1.0 for value in fractions
-        )
+        or not all(_finite_number(value) and float(value) <= 1.0 for value in fractions)
         or not _finite_number(clipping.get("clip_level"))
         or not 0.0 < float(clipping["clip_level"]) <= 1.0
         or not _finite_number(clipping.get("warning_fraction"))
         or float(clipping["warning_fraction"]) > 1.0
         or type(clipping.get("warning")) is not bool
-        or clipping["warning"]
-        is not (max(float(value) for value in fractions) > clipping["warning_fraction"])
+        or clipping["warning"] is not (max(float(value) for value in fractions) > clipping["warning_fraction"])
     ):
         raise SinglePassIntegrityError("capture clipping evidence is malformed")
 
@@ -548,17 +529,12 @@ class LS5000SinglePassWorkflow:
                 dpi=self._contract.dpi,
             )
         except Exception as error:
-            raise SinglePassIntegrityError(
-                f"stopped-transport smear QC could not assess decoded RGB: {error}"
-            ) from error
+            raise SinglePassIntegrityError(f"stopped-transport smear QC could not assess decoded RGB: {error}") from error
         if not isinstance(smear_assessment, StoppedTransportSmearAssessment):
-            raise SinglePassIntegrityError(
-                "stopped-transport smear QC returned invalid evidence"
-            )
+            raise SinglePassIntegrityError("stopped-transport smear QC returned invalid evidence")
         if smear_assessment.verdict != "clean":
             raise SinglePassIntegrityError(
-                "stopped-transport smear QC refused decoded RGB: "
-                f"{smear_assessment.verdict}: {smear_assessment.reason}"
+                f"stopped-transport smear QC refused decoded RGB: {smear_assessment.verdict}: {smear_assessment.reason}"
             )
 
         final_stream_sha, final_stream_bytes = self._hash(attempt.stream_path)
@@ -576,17 +552,11 @@ class LS5000SinglePassWorkflow:
             clipping = self._measure_clipping(rgb)
             focus_detail = self._measure_focus(rgb)
         except Exception as error:
-            raise SinglePassIntegrityError(
-                f"capture quality telemetry could not assess decoded RGB: {error}"
-            ) from error
+            raise SinglePassIntegrityError(f"capture quality telemetry could not assess decoded RGB: {error}") from error
         if not isinstance(clipping, ScanClippingTelemetry):
-            raise SinglePassIntegrityError(
-                "capture clipping telemetry returned invalid evidence"
-            )
+            raise SinglePassIntegrityError("capture clipping telemetry returned invalid evidence")
         if not isinstance(focus_detail, FocusDetailTelemetry):
-            raise SinglePassIntegrityError(
-                "focus-detail telemetry returned invalid evidence"
-            )
+            raise SinglePassIntegrityError("focus-detail telemetry returned invalid evidence")
         clipping_evidence = asdict(clipping)
         # JSON has no tuple type. Normalize before binding the manifest so the
         # in-memory evidence and its durable round-trip remain byte-for-byte
@@ -650,9 +620,7 @@ class LS5000SinglePassWorkflow:
             capture_evidence.update(
                 session_reservation_retained=True,
                 batch_session=batch_session,
-                continuation_plan_sha256=journal[
-                    "continuation_plan_sha256"
-                ],
+                continuation_plan_sha256=journal["continuation_plan_sha256"],
             )
         manifest: dict[str, object] = {
             "version": WORKFLOW_VERSION,
@@ -784,9 +752,7 @@ class LS5000SinglePassWorkflow:
             _require_exact(journal, "status", "complete")
             _require_exact(journal, "unit_released", True)
             if journal.get("session_reservation_retained") not in (None, False):
-                raise SinglePassIntegrityError(
-                    "single-frame capture cannot retain a batch reservation"
-                )
+                raise SinglePassIntegrityError("single-frame capture cannot retain a batch reservation")
         else:
             _require_exact(journal, "status", "frame-complete")
             _require_exact(journal, "frame_complete", True)
@@ -937,9 +903,7 @@ class LS5000SinglePassWorkflow:
         if not _is_sha256(fresh_sha):
             raise SinglePassIntegrityError("fresh roll fingerprint identity is malformed")
         if journal.get("reviewed_roll_fingerprint_sha256") != reviewed_sha:
-            raise SinglePassIntegrityError(
-                "reviewed roll fingerprint identity changed between journal fields"
-            )
+            raise SinglePassIntegrityError("reviewed roll fingerprint identity changed between journal fields")
 
         comparison = roll_identity.get("comparison")
         comparison_keys = {
@@ -983,28 +947,20 @@ class LS5000SinglePassWorkflow:
             or type(discriminative) is not int
             or type(minimum_discriminative) is not int
             or not 1 <= compared <= 40
-            or minimum_discriminative
-            != min(MIN_DISCRIMINATIVE_FRAME_COUNT, compared)
+            or minimum_discriminative != min(MIN_DISCRIMINATIVE_FRAME_COUNT, compared)
             or not 1 <= minimum_discriminative <= discriminative <= compared
             or any(type(value) is not int or value < 0 for value in integer_metrics)
             or any(not _finite_number(value) for value in float_metrics)
-            or comparison["preview_height_delta_rows"]
-            > MAX_PREVIEW_HEIGHT_DELTA_ROWS
-            or comparison["visual_median_hamming"]
-            > MAX_VISUAL_MEDIAN_HAMMING
+            or comparison["preview_height_delta_rows"] > MAX_PREVIEW_HEIGHT_DELTA_ROWS
+            or comparison["visual_median_hamming"] > MAX_VISUAL_MEDIAN_HAMMING
             or comparison["visual_p90_hamming"] > MAX_VISUAL_P90_HAMMING
-            or comparison["frame_start_median_delta_rows"]
-            > MAX_FRAME_START_MEDIAN_DELTA_ROWS
-            or comparison["frame_start_max_delta_rows"]
-            > MAX_FRAME_START_DELTA_ROWS
-            or comparison["native_origin_median_delta"]
-            > MAX_NATIVE_ORIGIN_MEDIAN_DELTA
+            or comparison["frame_start_median_delta_rows"] > MAX_FRAME_START_MEDIAN_DELTA_ROWS
+            or comparison["frame_start_max_delta_rows"] > MAX_FRAME_START_DELTA_ROWS
+            or comparison["native_origin_median_delta"] > MAX_NATIVE_ORIGIN_MEDIAN_DELTA
             or comparison["native_origin_max_delta"] > MAX_NATIVE_ORIGIN_DELTA
             or comparison["minimum_visual_log_span"] != MIN_VISUAL_LOG_SPAN
         ):
-            raise SinglePassIntegrityError(
-                "roll fingerprint comparison did not prove the reviewed roll"
-            )
+            raise SinglePassIntegrityError("roll fingerprint comparison did not prove the reviewed roll")
 
         selected_comparison = roll_identity.get("selected_slot_comparison")
         selected_keys = {
@@ -1017,13 +973,8 @@ class LS5000SinglePassWorkflow:
             "slot",
             "visual_hamming",
         }
-        if (
-            type(selected_comparison) is not dict
-            or set(selected_comparison) != selected_keys
-        ):
-            raise SinglePassIntegrityError(
-                "selected-slot roll fingerprint comparison is malformed"
-            )
+        if type(selected_comparison) is not dict or set(selected_comparison) != selected_keys:
+            raise SinglePassIntegrityError("selected-slot roll fingerprint comparison is malformed")
         selected_comparison = cast(dict[str, Any], selected_comparison)
         visual_hamming = selected_comparison.get("visual_hamming")
         maximum_hamming = selected_comparison.get("maximum_visual_hamming")
@@ -1045,38 +996,28 @@ class LS5000SinglePassWorkflow:
             or float(reviewed_span) < float(minimum_span)
             or float(fresh_span) < float(minimum_span)
         ):
-            raise SinglePassIntegrityError(
-                "selected-slot roll fingerprint did not prove the reviewed frame"
-            )
+            raise SinglePassIntegrityError("selected-slot roll fingerprint did not prove the reviewed frame")
 
         automatic = selected.get("automatic")
         manual_review = selected.get("manual_review")
         if type(automatic) is not bool or type(manual_review) is not bool:
-            raise SinglePassIntegrityError(
-                "selected frame manual-review state is malformed"
-            )
+            raise SinglePassIntegrityError("selected frame manual-review state is malformed")
         raw_approval = journal.get("manual_review_approval")
         approval_payload: dict[str, object] | None = None
         if not automatic or manual_review:
             try:
                 approval = ManualFrameApproval.from_payload(raw_approval)
             except (TypeError, ValueError) as error:
-                raise SinglePassIntegrityError(
-                    f"manual review approval is missing or malformed: {error}"
-                ) from error
+                raise SinglePassIntegrityError(f"manual review approval is missing or malformed: {error}") from error
             if (
                 approval.reviewed_fingerprint_sha256 != reviewed_sha
                 or approval.slot != attempt.selected_slot
                 or approval.boundary_offset_rows != attempt.boundary_offset_rows
             ):
-                raise SinglePassIntegrityError(
-                    "manual review approval does not bind this frame selection"
-                )
+                raise SinglePassIntegrityError("manual review approval does not bind this frame selection")
             approval_payload = approval.to_payload()
         elif raw_approval is not None:
-            raise SinglePassIntegrityError(
-                "automatic frame unexpectedly carries manual review approval"
-            )
+            raise SinglePassIntegrityError("automatic frame unexpectedly carries manual review approval")
         return deepcopy(roll_identity), approval_payload
 
     def _validated_windows(
@@ -1167,9 +1108,6 @@ class LS5000SinglePassWorkflow:
                     series = tiff.series[0]
                     if tuple(series.shape) != expected_shapes[role] or np.dtype(series.dtype) != expected_dtypes[role]:
                         raise SinglePassIntegrityError(f"committed {role} TIFF has unexpected shape or dtype")
-                    page = cast(Any, tiff.pages[0])
-                    if role == "rgb" and not has_linear_scanner_rgb_marker(cast(Mapping[Any, Any], page.tags)):
-                        raise SinglePassIntegrityError("committed RGB TIFF is missing the scanner-linear source contract")
             except tifffile.TiffFileError as error:
                 raise SinglePassIntegrityError(f"committed {role} is not a readable TIFF: {error}") from error
             verified[role] = deepcopy(item)
@@ -1212,27 +1150,16 @@ class LS5000SinglePassWorkflow:
             raise SinglePassIntegrityError("existing completion manifest does not identify this attempt")
         quality_control = manifest.get("quality_control")
         _validate_quality_control_evidence(quality_control)
-        smear_control = (
-            quality_control.get("stopped_transport_smear")
-            if type(quality_control) is dict
-            else None
-        )
-        smear_evidence = (
-            smear_control.get("assessment")
-            if type(smear_control) is dict
-            else None
-        )
+        smear_control = quality_control.get("stopped_transport_smear") if type(quality_control) is dict else None
+        smear_evidence = smear_control.get("assessment") if type(smear_control) is dict else None
         if (
             type(smear_control) is not dict
-            or smear_control.get("coordinate_space")
-            != "scanner-native RGB before storage rotation"
+            or smear_control.get("coordinate_space") != "scanner-native RGB before storage rotation"
             or smear_control.get("required_verdict") != "clean"
             or type(smear_evidence) is not dict
             or smear_evidence.get("verdict") != "clean"
         ):
-            raise SinglePassIntegrityError(
-                "existing completion manifest has no verified stopped-transport smear QC"
-            )
+            raise SinglePassIntegrityError("existing completion manifest has no verified stopped-transport smear QC")
         self._verify_outputs(manifest.get("outputs"), output_paths)
 
         sources = manifest.get("sources")

@@ -60,9 +60,7 @@ def test_two_nikon_blocks_reduce_to_the_same_89_step_continuation() -> None:
     assert [block.ready_poll_count for block in blocks] == [65, 76]
     assert {block.semantic_step_count for block in blocks} == {89}
     assert len(semantic_steps) == 89
-    assert hashlib.sha256(encoded_steps).hexdigest() == (
-        CANONICAL_CONTINUATION_SEMANTIC_SHA256
-    )
+    assert hashlib.sha256(encoded_steps).hexdigest() == (CANONICAL_CONTINUATION_SEMANTIC_SHA256)
     assert {block.autofocus_window_delta for block in blocks} == {2979}
     assert len({block.semantic_sha256 for block in blocks}) == 1
     # The traces genuinely differ: Nikon happened to poll busy one extra time

@@ -620,9 +620,7 @@ def _validate_ls5000_silver_bw_option_readback(
         except Exception as error:
             raise RuntimeError(f"Could not read back LS-5000 B&W option {option_name}") from error
         if type(actual) is not int or actual != requested:
-            raise RuntimeError(
-                f"LS-5000 B&W option readback disagrees for {option_name}: requested {requested}, got {actual!r}"
-            )
+            raise RuntimeError(f"LS-5000 B&W option readback disagrees for {option_name}: requested {requested}, got {actual!r}")
 
     for option_name in ("autofocus", "ae"):
         try:
@@ -630,18 +628,14 @@ def _validate_ls5000_silver_bw_option_readback(
         except Exception as error:
             raise RuntimeError(f"Could not read back LS-5000 B&W option {option_name}") from error
         if type(actual) not in (bool, int) or not bool(actual):
-            raise RuntimeError(
-                f"LS-5000 B&W option readback disagrees for {option_name}: requested True, got {actual!r}"
-            )
+            raise RuntimeError(f"LS-5000 B&W option readback disagrees for {option_name}: requested True, got {actual!r}")
 
     try:
         infrared = getattr(dev, infrared_option_name)
     except Exception as error:
         raise RuntimeError("Could not read back LS-5000 B&W option infrared") from error
     if type(infrared) not in (bool, int) or bool(infrared):
-        raise RuntimeError(
-            f"LS-5000 B&W option readback disagrees for infrared: requested False, got {infrared!r}"
-        )
+        raise RuntimeError(f"LS-5000 B&W option readback disagrees for infrared: requested False, got {infrared!r}")
 
     _validate_registered_geometry_readback(
         dev,
@@ -1595,9 +1589,7 @@ class SaneBackend:
                 params=params,
             )
             if strict_ls5000_bw and (params.autofocus is not True or params.auto_exposure is not True):
-                raise RuntimeError(
-                    "LS-5000 B&W RGB4x scanning requires autofocus=True and auto_exposure=True"
-                )
+                raise RuntimeError("LS-5000 B&W RGB4x scanning requires autofocus=True and auto_exposure=True")
             if params.preserve_full_canvas and not split_coolscan_ir:
                 raise RuntimeError("Full-canvas IR preservation requires a split coolscan3 RGB+IR capture")
             if params.capture_state is not None and not is_coolscan3:
@@ -1666,9 +1658,7 @@ class SaneBackend:
                 )
             elif strict_ls5000_bw:
                 if ir_opt is None:
-                    raise RuntimeError(
-                        "LS-5000 B&W RGB4x scanning requires a writable infrared control so infrared can be proven off"
-                    )
+                    raise RuntimeError("LS-5000 B&W RGB4x scanning requires a writable infrared control so infrared can be proven off")
                 required_options.append(
                     (
                         ir_opt,
@@ -1742,9 +1732,7 @@ class SaneBackend:
             # wrong channel layout, then prove it stayed off before start.
             if strict_ls5000_bw:
                 if ir_opt is None:
-                    raise RuntimeError(
-                        "LS-5000 B&W RGB4x scanning lost the infrared control needed to prove infrared is off"
-                    )
+                    raise RuntimeError("LS-5000 B&W RGB4x scanning lost the infrared control needed to prove infrared is off")
                 try:
                     setattr(dev, ir_opt, False)
                 except Exception as e:
@@ -1824,9 +1812,7 @@ class SaneBackend:
                 if geometry is None:
                     raise RuntimeError("LS-5000 B&W RGB4x scanning lost its registered geometry")
                 if ir_opt is None:
-                    raise RuntimeError(
-                        "LS-5000 B&W RGB4x scanning lost the infrared control needed to prove infrared is off"
-                    )
+                    raise RuntimeError("LS-5000 B&W RGB4x scanning lost the infrared control needed to prove infrared is off")
                 _validate_ls5000_silver_bw_option_readback(
                     dev,
                     frame=requested_frame,

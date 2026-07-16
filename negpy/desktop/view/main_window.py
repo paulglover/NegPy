@@ -205,17 +205,12 @@ class MainWindow(QMainWindow):
     def _connect_ls5000_safe_close_signals(self) -> None:
         """Close only after the controller has published a terminal roll result."""
 
-        self.controller.ls5000_roll_preview_ready.connect(
-            self._on_ls5000_roll_terminal
-        )
+        self.controller.ls5000_roll_preview_ready.connect(self._on_ls5000_roll_terminal)
         self.controller.ls5000_roll_finished.connect(self._on_ls5000_roll_terminal)
         self.controller.ls5000_roll_error.connect(self._on_ls5000_roll_terminal)
 
     def _on_ls5000_roll_terminal(self, *_args: object) -> None:
-        if (
-            not self._close_after_ls5000_roll
-            or self.controller.ls5000_roll_operation_active()
-        ):
+        if not self._close_after_ls5000_roll or self.controller.ls5000_roll_operation_active():
             return
         self._close_after_ls5000_roll = False
         if self._ls5000_safe_close_notice is not None:
@@ -488,18 +483,10 @@ class MainWindow(QMainWindow):
 
         if self.roll_slot_selector is None:
             return
-        self.controller.ls5000_roll_preview_ready.connect(
-            self.central_workspace.show_loaded_roll_preview
-        )
-        self.controller.ls5000_roll_preview_invalidated.connect(
-            self.central_workspace.show_canvas
-        )
-        self.controller.ls5000_roll_finished.connect(
-            self.central_workspace.show_canvas_after_roll_scan
-        )
-        self.controller.ls5000_roll_error.connect(
-            self.central_workspace.show_canvas_after_roll_error
-        )
+        self.controller.ls5000_roll_preview_ready.connect(self.central_workspace.show_loaded_roll_preview)
+        self.controller.ls5000_roll_preview_invalidated.connect(self.central_workspace.show_canvas)
+        self.controller.ls5000_roll_finished.connect(self.central_workspace.show_canvas_after_roll_scan)
+        self.controller.ls5000_roll_error.connect(self.central_workspace.show_canvas_after_roll_error)
         retry_signal = getattr(
             self.right_panel.scan_sidebar,
             "roll_retry_selection_restored",

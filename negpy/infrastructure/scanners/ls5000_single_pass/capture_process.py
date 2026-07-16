@@ -65,9 +65,7 @@ METER_READ_COUNT = 15
 METER_CAPTURE_BYTES = 3_264_000
 POWER_CYCLE_RECOVERY = "power-cycle scanner before another attempt"
 CAPTURE_HELPER_FLAG = "--ls5000-capture-helper"
-PACKAGED_WORKER_MODULE = (
-    "negpy.infrastructure.scanners.ls5000_single_pass.worker"
-)
+PACKAGED_WORKER_MODULE = "negpy.infrastructure.scanners.ls5000_single_pass.worker"
 REVIEWED_ROLL_FINGERPRINT_VERSION = 2
 MANUAL_FRAME_APPROVAL_VERSION = 1
 MAX_VISUAL_MEDIAN_HAMMING = 24
@@ -83,11 +81,7 @@ MAX_PREVIEW_HEIGHT_DELTA_ROWS = 32
 
 
 def _lower_sha256(value: object) -> bool:
-    return (
-        isinstance(value, str)
-        and len(value) == 64
-        and all(character in "0123456789abcdef" for character in value)
-    )
+    return isinstance(value, str) and len(value) == 64 and all(character in "0123456789abcdef" for character in value)
 
 
 def _canonical_json_sha256(payload: dict[str, Any]) -> str:
@@ -189,9 +183,7 @@ class ReviewedRollFingerprint:
     def __post_init__(self) -> None:
         if self.schema_version != REVIEWED_ROLL_FINGERPRINT_VERSION:
             raise ValueError("reviewed roll fingerprint schema is unsupported")
-        if not _lower_sha256(self.source_preview_sha256) or not _lower_sha256(
-            self.source_table_sha256
-        ):
+        if not _lower_sha256(self.source_preview_sha256) or not _lower_sha256(self.source_table_sha256):
             raise ValueError("reviewed roll source identities must be SHA-256 digests")
         if (
             not isinstance(self.preview_shape, tuple)
@@ -203,18 +195,11 @@ class ReviewedRollFingerprint:
         count = len(self.frame_start_rows)
         if not 1 <= count <= 40:
             raise ValueError("reviewed roll fingerprint must describe 1..40 slots")
-        if (
-            len(self.frame_native_origins) != count
-            or len(self.frame_visual_hashes) != count
-            or len(self.frame_visual_log_spans) != count
-        ):
+        if len(self.frame_native_origins) != count or len(self.frame_visual_hashes) != count or len(self.frame_visual_log_spans) != count:
             raise ValueError("reviewed roll fingerprint frame fields must have equal length")
         if any(type(value) is not int or value < 0 for value in self.frame_start_rows):
             raise ValueError("reviewed roll frame starts must be nonnegative integers")
-        if any(
-            first >= second
-            for first, second in zip(self.frame_start_rows, self.frame_start_rows[1:])
-        ):
+        if any(first >= second for first, second in zip(self.frame_start_rows, self.frame_start_rows[1:])):
             raise ValueError("reviewed roll frame starts must be strictly increasing")
         if any(type(value) is not int or value < 0 for value in self.frame_native_origins):
             raise ValueError("reviewed roll native origins must be nonnegative integers")
@@ -229,15 +214,10 @@ class ReviewedRollFingerprint:
         if any(not _lower_sha256(value) for value in self.frame_visual_hashes):
             raise ValueError("reviewed roll visual hashes must be SHA-256-sized hex values")
         if any(
-            isinstance(value, bool)
-            or not isinstance(value, (int, float))
-            or not math.isfinite(float(value))
-            or float(value) < 0.0
+            isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)) or float(value) < 0.0
             for value in self.frame_visual_log_spans
         ):
-            raise ValueError(
-                "reviewed roll visual log spans must be finite nonnegative numbers"
-            )
+            raise ValueError("reviewed roll visual log spans must be finite nonnegative numbers")
 
     def binding_payload(self) -> dict[str, Any]:
         return {
@@ -280,10 +260,7 @@ class ReviewedRollFingerprint:
         origins = payload.get("frame_native_origins")
         visual = payload.get("frame_visual_hashes")
         spans = payload.get("frame_visual_log_spans")
-        if not all(
-            isinstance(value, list)
-            for value in (shape, starts, origins, visual, spans)
-        ):
+        if not all(isinstance(value, list) for value in (shape, starts, origins, visual, spans)):
             raise ValueError("reviewed roll fingerprint arrays are malformed")
         value = cls(
             source_preview_sha256=payload.get("source_preview_sha256"),  # type: ignore[arg-type]
@@ -458,13 +435,7 @@ def _roll_frame_visual_signature(frame: np.ndarray) -> tuple[str, float]:
     """Return a robust hash and calibrated information span for one slot."""
 
     array = np.asarray(frame)
-    if (
-        array.dtype != np.uint16
-        or array.ndim != 3
-        or array.shape[2] != 3
-        or array.shape[0] < 16
-        or array.shape[1] < 16
-    ):
+    if array.dtype != np.uint16 or array.ndim != 3 or array.shape[2] != 3 or array.shape[0] < 16 or array.shape[1] < 16:
         raise ValueError("roll fingerprint frames must be uint16 HxWx3 images")
     luminance = np.log1p(array.astype(np.float64)).mean(axis=2)
     y_edges = np.linspace(0, len(luminance), 17, dtype=np.int64)
@@ -512,11 +483,7 @@ def build_reviewed_roll_fingerprint(
     visual_hashes: list[str] = []
     visual_log_spans: list[float] = []
     for slot, interval in enumerate(intervals, start=1):
-        if (
-            not isinstance(interval, tuple)
-            or len(interval) != 2
-            or any(type(value) is not int for value in interval)
-        ):
+        if not isinstance(interval, tuple) or len(interval) != 2 or any(type(value) is not int for value in interval):
             raise TypeError(f"roll fingerprint interval {slot} is malformed")
         start, end = interval
         if not 0 <= start < end <= len(array):
@@ -542,9 +509,7 @@ def compare_reviewed_roll_fingerprints(
 ) -> RollFingerprintComparison:
     """Compare two traversals without requiring analog bytes to be identical."""
 
-    if not isinstance(reviewed, ReviewedRollFingerprint) or not isinstance(
-        fresh, ReviewedRollFingerprint
-    ):
+    if not isinstance(reviewed, ReviewedRollFingerprint) or not isinstance(fresh, ReviewedRollFingerprint):
         raise TypeError("roll fingerprint comparison requires reviewed fingerprints")
 
     def incompatible(reason: str) -> RollFingerprintComparison:
@@ -584,8 +549,7 @@ def compare_reviewed_roll_fingerprints(
             fresh.frame_visual_log_spans,
             strict=True,
         )
-        if expected_span >= MIN_VISUAL_LOG_SPAN
-        and observed_span >= MIN_VISUAL_LOG_SPAN
+        if expected_span >= MIN_VISUAL_LOG_SPAN and observed_span >= MIN_VISUAL_LOG_SPAN
     )
     discriminative_frames = len(visual)
     minimum_discriminative_frames = min(
@@ -610,11 +574,7 @@ def compare_reviewed_roll_fingerprints(
         )
     )
     visual_median = float(median(visual)) if visual else None
-    visual_p90 = (
-        visual[max(0, (9 * len(visual) + 9) // 10 - 1)]
-        if visual
-        else None
-    )
+    visual_p90 = visual[max(0, (9 * len(visual) + 9) // 10 - 1)] if visual else None
     start_median = float(median(starts))
     start_max = starts[-1]
     origin_median = float(median(origins))
@@ -623,20 +583,11 @@ def compare_reviewed_roll_fingerprints(
         reason = "visual-signature-indeterminate"
     elif visual_median is None or visual_p90 is None:
         reason = "visual-signature-indeterminate"
-    elif (
-        visual_median > MAX_VISUAL_MEDIAN_HAMMING
-        or visual_p90 > MAX_VISUAL_P90_HAMMING
-    ):
+    elif visual_median > MAX_VISUAL_MEDIAN_HAMMING or visual_p90 > MAX_VISUAL_P90_HAMMING:
         reason = "visual-content-mismatch"
-    elif (
-        start_median > MAX_FRAME_START_MEDIAN_DELTA_ROWS
-        or start_max > MAX_FRAME_START_DELTA_ROWS
-    ):
+    elif start_median > MAX_FRAME_START_MEDIAN_DELTA_ROWS or start_max > MAX_FRAME_START_DELTA_ROWS:
         reason = "frame-lattice-mismatch"
-    elif (
-        origin_median > MAX_NATIVE_ORIGIN_MEDIAN_DELTA
-        or origin_max > MAX_NATIVE_ORIGIN_DELTA
-    ):
+    elif origin_median > MAX_NATIVE_ORIGIN_MEDIAN_DELTA or origin_max > MAX_NATIVE_ORIGIN_DELTA:
         reason = "transport-origin-mismatch"
     else:
         reason = "matched"
@@ -677,10 +628,7 @@ def compare_selected_roll_fingerprint(
     if slot > len(reviewed.frame_visual_hashes):
         raise ValueError("selected fingerprint slot is outside the reviewed roll")
     index = slot - 1
-    visual_hamming = (
-        int(reviewed.frame_visual_hashes[index], 16)
-        ^ int(fresh.frame_visual_hashes[index], 16)
-    ).bit_count()
+    visual_hamming = (int(reviewed.frame_visual_hashes[index], 16) ^ int(fresh.frame_visual_hashes[index], 16)).bit_count()
     reviewed_span = float(reviewed.frame_visual_log_spans[index])
     fresh_span = float(fresh.frame_visual_log_spans[index])
     if reviewed_span < MIN_VISUAL_LOG_SPAN or fresh_span < MIN_VISUAL_LOG_SPAN:
@@ -719,9 +667,7 @@ class CaptureRequest:
     def __post_init__(self) -> None:
         if not isinstance(self.mode, CaptureMode):
             raise TypeError("mode must be a CaptureMode")
-        if isinstance(self.boundary_offset_rows, bool) or not isinstance(
-            self.boundary_offset_rows, int
-        ):
+        if isinstance(self.boundary_offset_rows, bool) or not isinstance(self.boundary_offset_rows, int):
             raise TypeError("boundary offset must be an integer row count")
         if self.mode is CaptureMode.PREVIEW:
             if self.selected_slot is not None:
@@ -735,18 +681,12 @@ class CaptureRequest:
             raise ValueError("selected scanner slot must be an integer in 1..40")
         minimum_offset = 0 if self.selected_slot == 1 else -144
         if not minimum_offset <= self.boundary_offset_rows <= 144:
-            raise ValueError(
-                f"slot {self.selected_slot} boundary offset must be in "
-                f"{minimum_offset}..144 rows"
-            )
+            raise ValueError(f"slot {self.selected_slot} boundary offset must be in {minimum_offset}..144 rows")
         approval = self.manual_review_approval
         if approval is not None:
             if not isinstance(approval, ManualFrameApproval):
                 raise TypeError("manual review approval has the wrong type")
-            if (
-                approval.slot != self.selected_slot
-                or approval.boundary_offset_rows != self.boundary_offset_rows
-            ):
+            if approval.slot != self.selected_slot or approval.boundary_offset_rows != self.boundary_offset_rows:
                 raise ValueError("manual review approval does not match the requested frame")
 
 
@@ -770,27 +710,17 @@ class CaptureBatchRequest:
             raise TypeError("batch requires one reviewed roll fingerprint")
         for frame in self.frames:
             approval = frame.manual_review_approval
-            if (
-                approval is not None
-                and approval.reviewed_fingerprint_sha256
-                != self.reviewed_fingerprint.binding_sha256
-            ):
+            if approval is not None and approval.reviewed_fingerprint_sha256 != self.reviewed_fingerprint.binding_sha256:
                 raise ValueError("manual review approval belongs to another roll preview")
         slots = self.selected_slots
         if tuple(sorted(set(slots))) != slots:
-            raise ValueError(
-                "batch scanner slots must be unique and strictly increasing"
-            )
+            raise ValueError("batch scanner slots must be unique and strictly increasing")
 
     @property
     def selected_slots(self) -> tuple[int, ...]:
         """Return statically validated scanner slots without optional typing."""
 
-        return tuple(
-            frame.selected_slot
-            for frame in self.frames
-            if frame.selected_slot is not None
-        )
+        return tuple(frame.selected_slot for frame in self.frames if frame.selected_slot is not None)
 
 
 @dataclass(frozen=True)
@@ -1073,23 +1003,15 @@ class CaptureProcessAdapter:
             else Path(manifest_path).expanduser().resolve()
         )
         self._python_executable = str(python_executable)
-        self._launcher = (
-            (self._python_executable, str(self._worker_path))
-            if launcher is None
-            else tuple(str(item) for item in launcher)
-        )
+        self._launcher = (self._python_executable, str(self._worker_path)) if launcher is None else tuple(str(item) for item in launcher)
         if not self._launcher:
             raise ValueError("capture worker launcher cannot be empty")
         self._verify_worker_source = bool(verify_worker_source)
         self._expected_worker_sha256 = expected_worker_sha256
-        if expected_bundle_sha256 is not None and not _is_sha256(
-            expected_bundle_sha256
-        ):
+        if expected_bundle_sha256 is not None and not _is_sha256(expected_bundle_sha256):
             raise ValueError("expected capture bundle SHA-256 is not a lowercase digest")
         self._expected_bundle_sha256 = expected_bundle_sha256
-        self._manifest_payload = (
-            None if manifest_payload is None else bytes(manifest_payload)
-        )
+        self._manifest_payload = None if manifest_payload is None else bytes(manifest_payload)
         self._runner = runner
         if batch_poll_seconds < 0:
             raise ValueError("batch_poll_seconds cannot be negative")
@@ -1119,18 +1041,12 @@ class CaptureProcessAdapter:
             verify_capture_bundle(require_python_sources=not frozen)
             manifest_payload = canonical_manifest_bytes()
         except (CaptureBundleIntegrityError, OSError, ValueError) as error:
-            raise CaptureIntegrityError(
-                f"packaged capture bundle failed validation: {error}"
-            ) from error
+            raise CaptureIntegrityError(f"packaged capture bundle failed validation: {error}") from error
         spec = find_spec(PACKAGED_WORKER_MODULE)
         if spec is None or spec.origin is None:
             raise CaptureIntegrityError("packaged capture worker module is missing")
         worker_path = Path(spec.origin).resolve()
-        launcher = (
-            (sys.executable, CAPTURE_HELPER_FLAG)
-            if frozen
-            else (sys.executable, "-I", "-m", PACKAGED_WORKER_MODULE)
-        )
+        launcher = (sys.executable, CAPTURE_HELPER_FLAG) if frozen else (sys.executable, "-I", "-m", PACKAGED_WORKER_MODULE)
         return cls(
             worker_path=worker_path,
             attempts_root=attempts_root,
@@ -1165,9 +1081,7 @@ class CaptureProcessAdapter:
             raise TypeError("request must be a CaptureBatchRequest")
         with self._attempt_lock:
             if self._stop_requested.is_set():
-                raise CaptureStopped(
-                    "capture stopped between sessions; no batch was prepared"
-                )
+                raise CaptureStopped("capture stopped between sessions; no batch was prepared")
             return self._prepare_batch_session_locked(request)
 
     def _prepare_batch_session_locked(
@@ -1212,9 +1126,7 @@ class CaptureProcessAdapter:
             raise TypeError("frame_handler must be callable")
         with self._attempt_lock:
             if self._stop_requested.is_set():
-                raise CaptureStopped(
-                    "capture stopped between sessions; no batch was launched"
-                )
+                raise CaptureStopped("capture stopped between sessions; no batch was launched")
             prepared = self._prepare_batch_session_locked(request)
             if self._stop_requested.is_set():
                 raise CaptureStopped("capture stopped before batch worker launch")
@@ -1234,17 +1146,13 @@ class CaptureProcessAdapter:
         process: RunningBatchProcess | None = None
         returncode: int | None = None
         try:
-            with paths.stdout.open("xb") as stdout_handle, paths.stderr.open(
-                "xb"
-            ) as stderr_handle:
+            with paths.stdout.open("xb") as stdout_handle, paths.stderr.open("xb") as stderr_handle:
                 # Linearize the final stop check with process creation.  If a
                 # stop wins this lock no child launches; if Popen wins, that
                 # stop applies at the first durable frame boundary.
                 with self._stop_gate:
                     if self._stop_requested.is_set():
-                        raise CaptureStopped(
-                            "capture stopped before batch worker launch"
-                        )
+                        raise CaptureStopped("capture stopped before batch worker launch")
                     process = self._batch_spawner(
                         prepared.argv,
                         cwd=paths.directory,
@@ -1265,9 +1173,7 @@ class CaptureProcessAdapter:
                         try:
                             action = frame_handler(frame_result)
                             if not isinstance(action, BatchAckAction):
-                                raise TypeError(
-                                    "frame_handler must return BatchAckAction"
-                                )
+                                raise TypeError("frame_handler must return BatchAckAction")
                         except BaseException as error:
                             handler_error = error
                             action = BatchAckAction.STOP
@@ -1309,15 +1215,11 @@ class CaptureProcessAdapter:
                         monitor_error = wait_error
         except OSError as error:
             if process is None:
-                raise CaptureProcessError(
-                    f"could not launch batch capture worker: {error}"
-                ) from error
+                raise CaptureProcessError(f"could not launch batch capture worker: {error}") from error
             monitor_error = monitor_error or error
 
         if process is None or returncode is None:
-            raise CaptureProcessError(
-                "batch capture worker did not leave a completed child process"
-            ) from monitor_error
+            raise CaptureProcessError("batch capture worker did not leave a completed child process") from monitor_error
 
         try:
             session_journal = self._load_and_validate_batch_session_journal(
@@ -1330,8 +1232,7 @@ class CaptureProcessAdapter:
         except BaseException as error:
             cause = error if monitor_error is None else monitor_error
             raise CaptureBatchProcessError(
-                "batch child finished without a trustworthy release receipt: "
-                f"{error}",
+                f"batch child finished without a trustworthy release receipt: {error}",
                 outcome=CaptureOutcome.RECOVERY_REQUIRED,
                 paths=paths,
                 frames=handled,
@@ -1339,13 +1240,9 @@ class CaptureProcessAdapter:
                 session_journal=None,
             ) from cause
         receipt_outcome = (
-            CaptureOutcome.SYNCHRONIZED_REFUSAL
-            if session_journal.get("recovery_required") == "none"
-            else CaptureOutcome.RECOVERY_REQUIRED
+            CaptureOutcome.SYNCHRONIZED_REFUSAL if session_journal.get("recovery_required") == "none" else CaptureOutcome.RECOVERY_REQUIRED
         )
-        outcome = (
-            CaptureOutcome.COMPLETE if returncode == 0 else receipt_outcome
-        )
+        outcome = CaptureOutcome.COMPLETE if returncode == 0 else receipt_outcome
         try:
             stdout = paths.stdout.read_text(encoding="utf-8", errors="replace")
             stderr = paths.stderr.read_text(encoding="utf-8", errors="replace")
@@ -1358,8 +1255,7 @@ class CaptureProcessAdapter:
             if isinstance(monitor_error, (KeyboardInterrupt, SystemExit)):
                 raise monitor_error
             raise CaptureBatchProcessError(
-                "batch adapter failed after launch; child cleanup and release "
-                f"completed before returning: {monitor_error}",
+                f"batch adapter failed after launch; child cleanup and release completed before returning: {monitor_error}",
                 outcome=receipt_outcome,
                 paths=paths,
                 frames=handled,
@@ -1466,16 +1362,12 @@ class CaptureProcessAdapter:
         self._attempts_root.mkdir(parents=True, exist_ok=True)
         first, last = request.selected_slots[0], request.selected_slots[-1]
         prefix = f"batch-slot{first:02d}-slot{last:02d}-"
-        directory = Path(
-            tempfile.mkdtemp(prefix=prefix, dir=self._attempts_root)
-        ).resolve()
+        directory = Path(tempfile.mkdtemp(prefix=prefix, dir=self._attempts_root)).resolve()
         return BatchSessionPaths(
             directory=directory,
             job=directory / "batch-job.json",
             first_plan=directory / CANONICAL_PLAN_FILENAME,
-            continuation_plan=(
-                directory / CANONICAL_CONTINUATION_PLAN_FILENAME
-            ),
+            continuation_plan=(directory / CANONICAL_CONTINUATION_PLAN_FILENAME),
             manifest=directory / CANONICAL_MANIFEST_FILENAME,
             session_journal=directory / "session-journal.json",
             stdout=directory / "stdout.txt",
@@ -1485,17 +1377,11 @@ class CaptureProcessAdapter:
     def _verify_worker(self) -> None:
         if self._expected_bundle_sha256 is not None:
             try:
-                actual_bundle = verify_capture_bundle(
-                    require_python_sources=self._verify_worker_source
-                )
+                actual_bundle = verify_capture_bundle(require_python_sources=self._verify_worker_source)
             except (CaptureBundleIntegrityError, OSError, ValueError) as error:
-                raise CaptureIntegrityError(
-                    f"capture bundle failed validation before launch: {error}"
-                ) from error
+                raise CaptureIntegrityError(f"capture bundle failed validation before launch: {error}") from error
             if actual_bundle != self._expected_bundle_sha256:
-                raise CaptureIntegrityError(
-                    "capture bundle identity changed before launch"
-                )
+                raise CaptureIntegrityError("capture bundle identity changed before launch")
         if not self._verify_worker_source:
             return
         if not self._worker_path.is_file():
@@ -1520,27 +1406,17 @@ class CaptureProcessAdapter:
         try:
             payload = canonical_continuation_plan_bytes()
         except (OSError, ValueError) as error:
-            raise CaptureIntegrityError(
-                f"bundled continuation plan failed validation: {error}"
-            ) from error
+            raise CaptureIntegrityError(f"bundled continuation plan failed validation: {error}") from error
         if hashlib.sha256(payload).hexdigest() != CANONICAL_CONTINUATION_PLAN_SHA256:
-            raise CaptureIntegrityError(
-                "bundled continuation plan SHA-256 changed after validation"
-            )
+            raise CaptureIntegrityError("bundled continuation plan SHA-256 changed after validation")
         _write_exclusive(destination, payload)
         actual = _sha256_file(destination)
         if actual != CANONICAL_CONTINUATION_PLAN_SHA256:
-            raise CaptureIntegrityError(
-                f"materialized continuation plan SHA-256 mismatch: {actual}"
-            )
+            raise CaptureIntegrityError(f"materialized continuation plan SHA-256 mismatch: {actual}")
 
     def _materialize_pinned_manifest(self, destination: Path) -> None:
         try:
-            payload = (
-                self._manifest_path.read_bytes()
-                if self._manifest_payload is None
-                else self._manifest_payload
-            )
+            payload = self._manifest_path.read_bytes() if self._manifest_payload is None else self._manifest_payload
             manifest = json.loads(payload)
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
             raise CaptureIntegrityError(f"capture manifest could not be read: {error}") from error
@@ -1594,11 +1470,7 @@ class CaptureProcessAdapter:
                 "ack": f"frame-{frame.selected_slot:03d}/parent-ack.json",
                 "boundary_offset_rows": frame.boundary_offset_rows,
                 "journal": f"frame-{frame.selected_slot:03d}/journal.json",
-                "manual_review_approval": (
-                    None
-                    if frame.manual_review_approval is None
-                    else frame.manual_review_approval.to_payload()
-                ),
+                "manual_review_approval": (None if frame.manual_review_approval is None else frame.manual_review_approval.to_payload()),
                 "output": f"frame-{frame.selected_slot:03d}/capture.bin",
                 "slot": frame.selected_slot,
             }
@@ -1616,9 +1488,7 @@ class CaptureProcessAdapter:
             "session_id": session_id,
             "session_contract": "one-process-one-reservation",
         }
-        return (
-            json.dumps(job, sort_keys=True, separators=(",", ":")) + "\n"
-        ).encode("utf-8")
+        return (json.dumps(job, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
 
     def _build_batch_argv(self, paths: BatchSessionPaths) -> tuple[str, ...]:
         return (
@@ -1689,12 +1559,9 @@ class CaptureProcessAdapter:
                         )
                         slot = request.selected_slot
                         if slot is None:
-                            raise AssertionError(
-                                "validated batch request lost its slot"
-                            )
+                            raise AssertionError("validated batch request lost its slot")
                         raise _BatchFrameRefused(
-                            f"batch frame {frame_index} was refused and safely "
-                            f"stopped: {error}",
+                            f"batch frame {frame_index} was refused and safely stopped: {error}",
                             slot=slot,
                         ) from error
             if self._terminal_batch_receipt_is_published(prepared):
@@ -1702,8 +1569,7 @@ class CaptureProcessAdapter:
             returncode = process.poll()
             if returncode is not None:
                 raise CaptureProcessError(
-                    f"batch worker exited {returncode} before frame "
-                    f"{frame_index} became ready for parent finalization"
+                    f"batch worker exited {returncode} before frame {frame_index} became ready for parent finalization"
                 )
             if self._batch_poll_seconds:
                 time.sleep(self._batch_poll_seconds)
@@ -1721,9 +1587,7 @@ class CaptureProcessAdapter:
         """
 
         try:
-            payload = json.loads(
-                prepared.paths.session_journal.read_text(encoding="utf-8")
-            )
+            payload = json.loads(prepared.paths.session_journal.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             return False
         return bool(
@@ -1768,28 +1632,17 @@ class CaptureProcessAdapter:
             "plan_sha256": CANONICAL_PLAN_SHA256,
             "continuation_plan_sha256": CANONICAL_CONTINUATION_PLAN_SHA256,
             "capture_engine_sha256": self._expected_worker_sha256,
-            "manual_review_approval": (
-                None
-                if request.manual_review_approval is None
-                else request.manual_review_approval.to_payload()
-            ),
-            "reviewed_roll_fingerprint_sha256": (
-                prepared.request.reviewed_fingerprint.binding_sha256
-            ),
+            "manual_review_approval": (None if request.manual_review_approval is None else request.manual_review_approval.to_payload()),
+            "reviewed_roll_fingerprint_sha256": (prepared.request.reviewed_fingerprint.binding_sha256),
         }
         if self._expected_bundle_sha256 is not None:
             invariants["capture_bundle_sha256"] = self._expected_bundle_sha256
         for key, expected in invariants.items():
             if payload.get(key) != expected:
-                raise CaptureProcessError(
-                    f"batch frame {frame_index} journal {key}="
-                    f"{payload.get(key)!r}, expected {expected!r}"
-                )
+                raise CaptureProcessError(f"batch frame {frame_index} journal {key}={payload.get(key)!r}, expected {expected!r}")
         selection = payload.get("live_frame_selection")
         if not isinstance(selection, dict) or selection.get("frame") != request.selected_slot:
-            raise CaptureProcessError(
-                f"batch frame {frame_index} live frame selection is malformed"
-            )
+            raise CaptureProcessError(f"batch frame {frame_index} live frame selection is malformed")
         roll_identity = selection.get("roll_identity")
         if not isinstance(roll_identity, dict) or set(roll_identity) != {
             "comparison",
@@ -1797,18 +1650,12 @@ class CaptureProcessAdapter:
             "reviewed_fingerprint_sha256",
             "selected_slot_comparison",
         }:
-            raise CaptureProcessError(
-                f"batch frame {frame_index} roll identity evidence is malformed"
-            )
+            raise CaptureProcessError(f"batch frame {frame_index} roll identity evidence is malformed")
         reviewed_sha = prepared.request.reviewed_fingerprint.binding_sha256
         if roll_identity.get("reviewed_fingerprint_sha256") != reviewed_sha:
-            raise CaptureProcessError(
-                f"batch frame {frame_index} reviewed roll identity changed"
-            )
+            raise CaptureProcessError(f"batch frame {frame_index} reviewed roll identity changed")
         if not _lower_sha256(roll_identity.get("fresh_fingerprint_sha256")):
-            raise CaptureProcessError(
-                f"batch frame {frame_index} fresh roll identity is malformed"
-            )
+            raise CaptureProcessError(f"batch frame {frame_index} fresh roll identity is malformed")
         comparison = roll_identity.get("comparison")
         if (
             not isinstance(comparison, dict)
@@ -1824,10 +1671,7 @@ class CaptureProcessAdapter:
                 MIN_DISCRIMINATIVE_FRAME_COUNT,
                 comparison["compared_frames"],
             )
-            or not 1
-            <= comparison["minimum_discriminative_frames"]
-            <= comparison["discriminative_frames"]
-            <= comparison["compared_frames"]
+            or not 1 <= comparison["minimum_discriminative_frames"] <= comparison["discriminative_frames"] <= comparison["compared_frames"]
             or comparison.get("minimum_visual_log_span") != MIN_VISUAL_LOG_SPAN
             or not isinstance(comparison.get("visual_median_hamming"), (int, float))
             or comparison["visual_median_hamming"] > MAX_VISUAL_MEDIAN_HAMMING
@@ -1837,26 +1681,20 @@ class CaptureProcessAdapter:
                 comparison.get("frame_start_median_delta_rows"),
                 (int, float),
             )
-            or comparison["frame_start_median_delta_rows"]
-            > MAX_FRAME_START_MEDIAN_DELTA_ROWS
+            or comparison["frame_start_median_delta_rows"] > MAX_FRAME_START_MEDIAN_DELTA_ROWS
             or type(comparison.get("frame_start_max_delta_rows")) is not int
-            or comparison["frame_start_max_delta_rows"]
-            > MAX_FRAME_START_DELTA_ROWS
+            or comparison["frame_start_max_delta_rows"] > MAX_FRAME_START_DELTA_ROWS
             or not isinstance(
                 comparison.get("native_origin_median_delta"),
                 (int, float),
             )
-            or comparison["native_origin_median_delta"]
-            > MAX_NATIVE_ORIGIN_MEDIAN_DELTA
+            or comparison["native_origin_median_delta"] > MAX_NATIVE_ORIGIN_MEDIAN_DELTA
             or type(comparison.get("native_origin_max_delta")) is not int
             or comparison["native_origin_max_delta"] > MAX_NATIVE_ORIGIN_DELTA
             or type(comparison.get("preview_height_delta_rows")) is not int
-            or comparison["preview_height_delta_rows"]
-            > MAX_PREVIEW_HEIGHT_DELTA_ROWS
+            or comparison["preview_height_delta_rows"] > MAX_PREVIEW_HEIGHT_DELTA_ROWS
         ):
-            raise CaptureProcessError(
-                f"batch frame {frame_index} roll fingerprint comparison did not match"
-            )
+            raise CaptureProcessError(f"batch frame {frame_index} roll fingerprint comparison did not match")
         selected_comparison = roll_identity.get("selected_slot_comparison")
         if (
             not isinstance(selected_comparison, dict)
@@ -1865,11 +1703,8 @@ class CaptureProcessAdapter:
             or selected_comparison.get("slot") != request.selected_slot
             or type(selected_comparison.get("visual_hamming")) is not int
             or type(selected_comparison.get("maximum_visual_hamming")) is not int
-            or selected_comparison["maximum_visual_hamming"]
-            != MAX_SELECTED_VISUAL_HAMMING
-            or not 0
-            <= selected_comparison["visual_hamming"]
-            <= selected_comparison["maximum_visual_hamming"]
+            or selected_comparison["maximum_visual_hamming"] != MAX_SELECTED_VISUAL_HAMMING
+            or not 0 <= selected_comparison["visual_hamming"] <= selected_comparison["maximum_visual_hamming"]
             or not all(
                 isinstance(selected_comparison.get(key), (int, float))
                 and not isinstance(selected_comparison.get(key), bool)
@@ -1880,37 +1715,24 @@ class CaptureProcessAdapter:
                     "reviewed_visual_log_span",
                 )
             )
-            or selected_comparison["fresh_visual_log_span"]
-            < selected_comparison["minimum_visual_log_span"]
-            or selected_comparison["minimum_visual_log_span"]
-            != MIN_VISUAL_LOG_SPAN
-            or selected_comparison["reviewed_visual_log_span"]
-            < selected_comparison["minimum_visual_log_span"]
+            or selected_comparison["fresh_visual_log_span"] < selected_comparison["minimum_visual_log_span"]
+            or selected_comparison["minimum_visual_log_span"] != MIN_VISUAL_LOG_SPAN
+            or selected_comparison["reviewed_visual_log_span"] < selected_comparison["minimum_visual_log_span"]
         ):
-            raise CaptureProcessError(
-                f"batch frame {frame_index} selected-slot roll fingerprint did not match"
-            )
+            raise CaptureProcessError(f"batch frame {frame_index} selected-slot roll fingerprint did not match")
         if payload.get("recovery_required") not in (None, "none"):
-            raise CaptureProcessError(
-                f"batch frame {frame_index} requested scanner recovery"
-            )
+            raise CaptureProcessError(f"batch frame {frame_index} requested scanner recovery")
         nonce = payload.get("ack_nonce")
         if (
             not isinstance(nonce, str)
             or not 1 <= len(nonce) <= 128
             or any(character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for character in nonce)
         ):
-            raise CaptureProcessError(
-                f"batch frame {frame_index} has no valid parent ACK nonce"
-            )
+            raise CaptureProcessError(f"batch frame {frame_index} has no valid parent ACK nonce")
         if not _is_sha256(payload.get("output_sha256")):
-            raise CaptureProcessError(
-                f"batch frame {frame_index} output SHA-256 is malformed"
-            )
+            raise CaptureProcessError(f"batch frame {frame_index} output SHA-256 is malformed")
         if not paths.output.is_file() or paths.output.stat().st_size != expected_bytes:
-            raise CaptureProcessError(
-                f"batch frame {frame_index} output is missing or incomplete"
-            )
+            raise CaptureProcessError(f"batch frame {frame_index} output is missing or incomplete")
         return CaptureAttemptResult(
             outcome=CaptureOutcome.COMPLETE,
             request=request,
@@ -1949,9 +1771,7 @@ class CaptureProcessAdapter:
         }
         _publish_exclusive(
             ack_path,
-            (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode(
-                "utf-8"
-            ),
+            (json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8"),
         )
 
     def _write_identifiable_batch_stop(
@@ -1977,26 +1797,16 @@ class CaptureProcessAdapter:
         if payload.get("status") != "frame-complete":
             raise CaptureProcessError("batch STOP source is not frame-complete")
         if payload.get("batch_session") != expected_batch:
-            raise CaptureProcessError(
-                "bad batch frame has no trustworthy session identity for STOP"
-            )
+            raise CaptureProcessError("bad batch frame has no trustworthy session identity for STOP")
         if payload.get("requested_frame") != slot:
-            raise CaptureProcessError(
-                "bad batch frame has no trustworthy slot identity for STOP"
-            )
+            raise CaptureProcessError("bad batch frame has no trustworthy slot identity for STOP")
         nonce = payload.get("ack_nonce")
         if (
             not isinstance(nonce, str)
             or not 1 <= len(nonce) <= 128
-            or any(
-                character
-                not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
-                for character in nonce
-            )
+            or any(character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for character in nonce)
         ):
-            raise CaptureProcessError(
-                "bad batch frame has no trustworthy nonce for STOP"
-            )
+            raise CaptureProcessError("bad batch frame has no trustworthy nonce for STOP")
         ack = {
             "ack_nonce": nonce,
             "action": BatchAckAction.STOP.value,
@@ -2007,9 +1817,7 @@ class CaptureProcessAdapter:
         }
         _publish_exclusive(
             paths.directory / "parent-ack.json",
-            (json.dumps(ack, sort_keys=True, separators=(",", ":")) + "\n").encode(
-                "utf-8"
-            ),
+            (json.dumps(ack, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8"),
         )
 
     def _load_and_validate_batch_session_journal(
@@ -2022,13 +1830,9 @@ class CaptureProcessAdapter:
         stopped_unhandled_slot: int | None = None,
     ) -> dict[str, Any]:
         try:
-            payload = json.loads(
-                prepared.paths.session_journal.read_text(encoding="utf-8")
-            )
+            payload = json.loads(prepared.paths.session_journal.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise CaptureProcessError(
-                f"batch worker left no trustworthy session journal: {error}"
-            ) from error
+            raise CaptureProcessError(f"batch worker left no trustworthy session journal: {error}") from error
         if not isinstance(payload, dict):
             raise CaptureProcessError("batch session journal must be an object")
         expected_status = "stopped" if stopped else "complete"
@@ -2040,43 +1844,28 @@ class CaptureProcessAdapter:
             "selected_slots": list(prepared.request.selected_slots),
             "batch_job_sha256": prepared.job_sha256,
             "capture_engine_sha256": self._expected_worker_sha256,
-            "capture_bundle_sha256": (
-                self._expected_bundle_sha256 or CAPTURE_BUNDLE_SHA256
-            ),
+            "capture_bundle_sha256": (self._expected_bundle_sha256 or CAPTURE_BUNDLE_SHA256),
             "plan_sha256": CANONICAL_PLAN_SHA256,
             "continuation_plan_sha256": CANONICAL_CONTINUATION_PLAN_SHA256,
             "manual_review_approval_sha256_by_slot": {
-                str(frame.selected_slot): (
-                    None
-                    if frame.manual_review_approval is None
-                    else frame.manual_review_approval.binding_sha256
-                )
+                str(frame.selected_slot): (None if frame.manual_review_approval is None else frame.manual_review_approval.binding_sha256)
                 for frame in prepared.request.frames
             },
-            "reviewed_roll_fingerprint_sha256": (
-                prepared.request.reviewed_fingerprint.binding_sha256
-            ),
+            "reviewed_roll_fingerprint_sha256": (prepared.request.reviewed_fingerprint.binding_sha256),
         }
         for key, expected in invariants.items():
             if payload.get(key) != expected:
-                raise CaptureProcessError(
-                    f"batch session journal {key}={payload.get(key)!r}, "
-                    f"expected {expected!r}"
-                )
+                raise CaptureProcessError(f"batch session journal {key}={payload.get(key)!r}, expected {expected!r}")
         completed = payload.get("completed_slots")
         selected = list(prepared.request.selected_slots)
         if (
             not isinstance(completed, list)
-            or any(
-                isinstance(slot, bool) or not isinstance(slot, int)
-                for slot in completed
-            )
+            or any(isinstance(slot, bool) or not isinstance(slot, int) for slot in completed)
             or completed != selected[: len(completed)]
             or completed != expected_completed
         ):
             raise CaptureProcessError(
-                f"batch session journal completed_slots={completed!r} does not "
-                f"match the observed frame prefix {expected_completed!r}"
+                f"batch session journal completed_slots={completed!r} does not match the observed frame prefix {expected_completed!r}"
             )
         status = payload.get("status")
         release_attempts = payload.get("unit_release_attempts")
@@ -2084,59 +1873,27 @@ class CaptureProcessAdapter:
         reservation_acquired = payload.get("reservation_acquired")
         recovery = payload.get("recovery_required")
         if recovery not in ("none", POWER_CYCLE_RECOVERY):
-            raise CaptureProcessError(
-                f"batch session journal has unknown recovery state {recovery!r}"
-            )
+            raise CaptureProcessError(f"batch session journal has unknown recovery state {recovery!r}")
         if not isinstance(reservation_acquired, bool):
-            raise CaptureProcessError(
-                "batch session journal has no reservation-acquired receipt"
-            )
+            raise CaptureProcessError("batch session journal has no reservation-acquired receipt")
         if returncode == 0:
             if status != expected_status or completed != expected_completed:
-                raise CaptureProcessError(
-                    "completed batch session has the wrong status or frame prefix"
-            )
-            if (
-                reservation_acquired is not True
-                or release_attempts != 1
-                or unit_released is not True
-                or recovery != "none"
-            ):
-                raise CaptureProcessError(
-                    "completed batch session has no successful single-release receipt"
-                )
+                raise CaptureProcessError("completed batch session has the wrong status or frame prefix")
+            if reservation_acquired is not True or release_attempts != 1 or unit_released is not True or recovery != "none":
+                raise CaptureProcessError("completed batch session has no successful single-release receipt")
         else:
             if status not in ("failed", "interrupted"):
-                raise CaptureProcessError(
-                    f"failed batch session has unexpected status {status!r}"
-                )
-            if (
-                isinstance(release_attempts, bool)
-                or release_attempts not in (0, 1)
-            ):
-                raise CaptureProcessError(
-                    "failed batch session has an invalid release-attempt count"
-                )
+                raise CaptureProcessError(f"failed batch session has unexpected status {status!r}")
+            if isinstance(release_attempts, bool) or release_attempts not in (0, 1):
+                raise CaptureProcessError("failed batch session has an invalid release-attempt count")
             if reservation_acquired is False:
-                if (
-                    completed
-                    or release_attempts != 0
-                    or unit_released is not False
-                ):
-                    raise CaptureProcessError(
-                        "failed pre-reservation batch receipt is inconsistent"
-                    )
+                if completed or release_attempts != 0 or unit_released is not False:
+                    raise CaptureProcessError("failed pre-reservation batch receipt is inconsistent")
                 return payload
-            if unit_released is True and (
-                release_attempts != 1 or recovery != "none"
-            ):
-                raise CaptureProcessError(
-                    "failed batch release receipt is internally inconsistent"
-                )
+            if unit_released is True and (release_attempts != 1 or recovery != "none"):
+                raise CaptureProcessError("failed batch release receipt is internally inconsistent")
             if unit_released is not True and recovery != POWER_CYCLE_RECOVERY:
-                raise CaptureProcessError(
-                    "failed batch without confirmed release must require recovery"
-                )
+                raise CaptureProcessError("failed batch without confirmed release must require recovery")
         return payload
 
     def _interpret_result(
@@ -2244,19 +2001,12 @@ class CaptureProcessAdapter:
                 raise ValueError("completed worker output file is missing or has the wrong size")
             if request.mode is not CaptureMode.PREVIEW:
                 if payload.get("applied_boundary_offset_rows") != request.boundary_offset_rows:
-                    raise ValueError(
-                        "worker journal applied_boundary_offset_rows does not "
-                        "match the requested boundary offset"
-                    )
+                    raise ValueError("worker journal applied_boundary_offset_rows does not match the requested boundary offset")
                 resolved_row = payload.get("resolved_lookup_row")
                 if isinstance(resolved_row, bool) or not isinstance(resolved_row, int) or resolved_row < 0:
                     raise ValueError("worker journal has no valid resolved_lookup_row")
                 resolved_origin = payload.get("resolved_native_origin")
-                if (
-                    isinstance(resolved_origin, bool)
-                    or not isinstance(resolved_origin, int)
-                    or resolved_origin < 0
-                ):
+                if isinstance(resolved_origin, bool) or not isinstance(resolved_origin, int) or resolved_origin < 0:
                     raise ValueError("worker journal has no valid resolved_native_origin")
         else:
             if status not in ("failed", "interrupted"):
