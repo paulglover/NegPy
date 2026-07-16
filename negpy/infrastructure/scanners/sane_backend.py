@@ -321,25 +321,37 @@ def _detect_ir(opt, device_id: str = "") -> bool:
     return coolscan_ir is not None and _option_is_usable(opt[coolscan_ir])
 
 
+def _has_usable_option(opt, name: str) -> bool:
+    """True if `name` is present AND the device will actually accept it.
+
+    Presence alone is not capability: a backend advertises an option it has
+    compiled in, then marks it SANE_CAP_INACTIVE for devices that lack the
+    feature. coolscan3 does exactly this — an LS-50 carries `samples_per_scan`
+    but reports it inactive, because multi-sampling is an LS-2000/4000/5000/8000
+    feature. Gating on presence offers the user a control whose every non-default
+    value SaneBackend.scan() then refuses.
+    """
+    return name in opt and _option_is_usable(opt[name])
+
+
 def _detect_multi_sample(opt) -> bool:
-    """True if the device exposes a samples-per-scan option (hardware
-    multi-sampling, e.g. Nikon Coolscan). UI-gating only — the actual
-    fail-loud enforcement lives in SaneBackend.scan()."""
-    return "samples_per_scan" in opt
+    """True if the device exposes usable hardware multi-sampling (e.g. Nikon
+    Coolscan LS-2000/4000/5000/8000). UI-gating only — the actual fail-loud
+    enforcement lives in SaneBackend.scan()."""
+    return _has_usable_option(opt, "samples_per_scan")
 
 
 def _detect_auto_exposure(opt) -> bool:
-    """True if the device exposes hardware auto-exposure metering (SANE `ae`).
-
-    Presence-only, like `_detect_multi_sample` — the fail-loud enforcement of
-    an unavailable option lives in SaneBackend.scan()."""
-    return "ae" in opt
+    """True if the device exposes usable hardware auto-exposure metering
+    (SANE `ae`). UI-gating only — the fail-loud enforcement of an unavailable
+    option lives in SaneBackend.scan()."""
+    return _has_usable_option(opt, "ae")
 
 
 def _detect_registered_geometry(opt) -> bool:
     """True if the device exposes both registration-window options
     (`subframe` + `br_y`) needed to honor ScanParams.registered_geometry."""
-    return "subframe" in opt and "br_y" in opt
+    return _has_usable_option(opt, "subframe") and _has_usable_option(opt, "br_y")
 
 
 def _detect_eject(opt) -> bool:
