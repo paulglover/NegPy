@@ -36,6 +36,7 @@ from negpy.desktop.workers.scan_worker import ScanRequest, ScanWorker
 from negpy.desktop.workers.ls5000_roll_worker import (
     LS5000RollWorker,
     RollPreviewRequest,
+    RollProgress,
     RollScanCompletion,
     RollScanRequest,
 )
@@ -272,6 +273,7 @@ class AppController(QObject):
         self._cleaned_up = False
         self._active_batch: Optional[str] = None
         self._ls5000_roll_power_assertion: UnattendedPowerAssertion | None = None
+        self._ls5000_roll_batch_token: Optional[int] = None
         self._active_batch_title = ""
         self._active_batch_abortable = False
         self._batch_serial = 0
@@ -505,20 +507,14 @@ class AppController(QObject):
         self.scan_worker.ejected.connect(self.scan_ejected.emit)
         self.scan_worker.eject_error.connect(self.scan_eject_error.emit)
         self.ls5000_roll_preview_requested.connect(self.ls5000_roll_worker.load_preview)
-        self.ls5000_roll_preview_invalidate_requested.connect(
-            self.ls5000_roll_worker.invalidate_preview
-        )
+        self.ls5000_roll_preview_invalidate_requested.connect(self.ls5000_roll_worker.invalidate_preview)
         self.ls5000_roll_thumbnail_reload_requested.connect(self.ls5000_roll_worker.reload_preview_thumbnail)
         self.ls5000_roll_scan_requested.connect(self.ls5000_roll_worker.scan_selected)
         self.ls5000_roll_worker.preview_ready.connect(self._on_ls5000_roll_preview_ready)
-        self.ls5000_roll_worker.preview_invalidated.connect(
-            self.ls5000_roll_preview_invalidated.emit
-        )
+        self.ls5000_roll_worker.preview_invalidated.connect(self.ls5000_roll_preview_invalidated.emit)
         self.ls5000_roll_worker.thumbnail_ready.connect(self.ls5000_roll_thumbnail_ready.emit)
-        self.ls5000_roll_worker.thumbnail_error.connect(
-            self._on_ls5000_roll_thumbnail_error
-        )
-        self.ls5000_roll_worker.progress.connect(self.ls5000_roll_progress.emit)
+        self.ls5000_roll_worker.thumbnail_error.connect(self._on_ls5000_roll_thumbnail_error)
+        self.ls5000_roll_worker.progress.connect(self._on_ls5000_roll_progress)
         self.ls5000_roll_worker.frame_finished.connect(self.ls5000_roll_frame_finished.emit)
         self.ls5000_roll_worker.finished.connect(self._on_ls5000_roll_finished)
         self.ls5000_roll_worker.error.connect(self._on_ls5000_roll_error)
@@ -659,6 +655,10 @@ class AppController(QObject):
         elif self._active_batch == "autocrop":
             self._autocrop_cancel_requested = True
             self.batch_autocrop_worker.cancel(self._autocrop_batch_token)
+        elif self._active_batch == "ls5000_roll":
+            # Never a hard cancel: the worker stops at its next hardware-safe
+            # boundary, keeping completed frames and releasing the scanner.
+            self.request_ls5000_roll_stop()
 
     def saved_session_paths(self) -> List[str]:
         """Returns last session's file paths that still exist on disk."""
@@ -2019,12 +2019,20 @@ class AppController(QObject):
     def start_ls5000_roll_preview(self, request: RollPreviewRequest) -> None:
         """Read the scanner's complete low-resolution roll index."""
 
+        # The assertion guard comes first and stays loud: a second roll operation
+        # is a programming error, not a busy lane.
         self._begin_ls5000_roll_power_assertion("NegPy LS-5000 roll preview")
+        token = self._begin_batch("ls5000_roll", "Loading roll preview", abortable=True)
+        if token is None:
+            self._release_ls5000_roll_power_assertion()
+            return
+        self._ls5000_roll_batch_token = token
         try:
             self.scan_started.emit()
             self.ls5000_roll_preview_requested.emit(request)
         except BaseException:
             self._release_ls5000_roll_power_assertion()
+            self._end_ls5000_roll_batch()
             raise
 
     def invalidate_ls5000_roll_preview(self) -> None:
@@ -2048,11 +2056,17 @@ class AppController(QObject):
         """Scan selected roll slots sequentially at the material's full recipe."""
 
         self._begin_ls5000_roll_power_assertion("NegPy LS-5000 full-roll scan")
+        token = self._begin_batch("ls5000_roll", "Scanning roll", abortable=True)
+        if token is None:
+            self._release_ls5000_roll_power_assertion()
+            return
+        self._ls5000_roll_batch_token = token
         try:
             self.scan_started.emit()
             self.ls5000_roll_scan_requested.emit(request)
         except BaseException:
             self._release_ls5000_roll_power_assertion()
+            self._end_ls5000_roll_batch()
             raise
 
     def cancel_scan(self) -> None:
@@ -2092,16 +2106,30 @@ class AppController(QObject):
         except Exception:
             logger.warning("could not release the LS-5000 roll power assertion", exc_info=True)
 
+    def _end_ls5000_roll_batch(self) -> None:
+        """Release the shared batch lane claimed by a roll operation."""
+
+        token, self._ls5000_roll_batch_token = self._ls5000_roll_batch_token, None
+        self._end_batch("ls5000_roll", token)
+
+    def _on_ls5000_roll_progress(self, progress: RollProgress) -> None:
+        """Drive the shared progress lane, then the scanner-specific sidebar UI."""
+
+        self.batch_progress.emit(int(progress.completed), int(progress.total), str(progress.message))
+        self.ls5000_roll_progress.emit(progress)
+
     def _on_ls5000_roll_preview_ready(self, preview_token: str, session: object) -> None:
         """Release preview protection before publishing the completed index."""
 
         self._release_ls5000_roll_power_assertion()
+        self._end_ls5000_roll_batch()
         self.ls5000_roll_preview_ready.emit(preview_token, session)
 
     def _on_ls5000_roll_error(self, failure: object) -> None:
         """Release protection before forwarding any terminal worker failure."""
 
         self._release_ls5000_roll_power_assertion()
+        self._end_ls5000_roll_batch()
         self.ls5000_roll_error.emit(failure)
 
     def _on_ls5000_roll_thumbnail_error(self, failure: object) -> None:
@@ -2113,6 +2141,7 @@ class AppController(QObject):
         """Import every completed frame, including a safely stopped partial queue."""
 
         self._release_ls5000_roll_power_assertion()
+        self._end_ls5000_roll_batch()
         self.ls5000_roll_finished.emit(completion)
         if completion.rgb_paths:
             self.import_negative_roll_scans(

@@ -50,9 +50,24 @@ class _ControllerHarness:
     _on_ls5000_roll_preview_ready = AppController._on_ls5000_roll_preview_ready
     _on_ls5000_roll_finished = AppController._on_ls5000_roll_finished
     _on_ls5000_roll_error = AppController._on_ls5000_roll_error
+    # A roll operation also owns the shared batch lane, so borrow that too rather
+    # than stubbing it — these tests assert the real start/terminal lifecycle.
+    _begin_batch = AppController._begin_batch
+    _end_batch = AppController._end_batch
+    _end_ls5000_roll_batch = AppController._end_ls5000_roll_batch
 
     def __init__(self) -> None:
         self._ls5000_roll_power_assertion = None
+        self._ls5000_roll_batch_token = None
+        self._active_batch = None
+        self._active_batch_title = ""
+        self._active_batch_abortable = False
+        self._batch_serial = 0
+        self._active_batch_token = None
+        self._pending_asset_discoveries = []
+        self._discovery_running = False
+        self.batch_started = _Signal()
+        self.batch_finished = _Signal()
         self.scan_started = _Signal()
         self.ls5000_roll_preview_requested = _Signal()
         self.ls5000_roll_scan_requested = _Signal()
@@ -73,9 +88,13 @@ class _ControllerHarness:
             self.ls5000_roll_worker.request_stop_calls + 1,
         )
         self.imports: list[tuple[list[str], bool]] = []
+        self.statuses: list[str] = []
 
     def import_negative_roll_scans(self, paths: list[str], *, black_and_white: bool) -> None:
         self.imports.append((paths, black_and_white))
+
+    def set_status(self, message: str, timeout: int = 0) -> None:
+        self.statuses.append(message)
 
 
 def _preview_request() -> RollPreviewRequest:
