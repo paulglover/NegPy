@@ -100,6 +100,31 @@ LS5000_WITHOUT_BW_ROUTE = ScannerDevice(
     capabilities=LS5000_WITHOUT_BW_ROUTE_CAPS,
 )
 
+# A real LS-50 ED (Coolscan V) with an SA-21 strip loaded, as probed live:
+# 14-bit rather than 16 (coolscan3 offers "8 or the scanner's maximum"), no IR
+# (coolscan3 compiles the option out unless SANE_FRAME_RGBI is enabled, which
+# stock sane-backends does not), no multi-sampling (the backend gates it to
+# LS2000/4000/5000/8000), and a 6-frame feeder.
+LS50_CAPS = ScannerCapabilities(
+    ir_channel=False,
+    supported_dpi=(1000, 4000),
+    supported_depths=(8, 14),
+    sources=(ScanMode.NEGATIVE,),
+    max_area_mm=(25.0571, 37.83965),
+    multi_sample=False,
+    adapter_frame_capacity=6,
+    auto_exposure=True,
+    registered_geometry=True,
+    can_eject=True,
+    adapter_frame_control=True,
+)
+LS50_DEVICE = ScannerDevice(
+    id="coolscan3:usb:libusb:005:005",
+    vendor="Nikon",
+    model="LS-50 ED",
+    capabilities=LS50_CAPS,
+)
+
 STOCK_SA21_CAPS = ScannerCapabilities(
     ir_channel=True,
     supported_dpi=(1000, 4000),
@@ -1230,6 +1255,27 @@ class TestCapabilityGating(ScanSidebarTestCase):
             "16-bit (Best quality)",
         )
 
+    def test_14_bit_device_defaults_to_14_not_8(self):
+        """A saved depth of 16 does not exist on an LS-50. Leaving the combo on
+        its first entry would silently scan at 8-bit while the UI still offered
+        "14-bit (Best quality)"."""
+        self.sidebar._settings = replace(self.sidebar._settings, depth=16)
+
+        _select_device(self.sidebar, LS50_DEVICE)
+
+        self.assertEqual(self.sidebar.depth_combo.currentData(), 14)
+        self.assertEqual(
+            self.sidebar.depth_combo.currentText(),
+            "14-bit (Best quality)",
+        )
+
+    def test_saved_depth_still_wins_when_the_device_offers_it(self):
+        self.sidebar._settings = replace(self.sidebar._settings, depth=8)
+
+        _select_device(self.sidebar, LS50_DEVICE)
+
+        self.assertEqual(self.sidebar.depth_combo.currentData(), 8)
+
     def test_device_best_quality_overrides_saved_lower_dpi(self):
         self.sidebar._settings = replace(self.sidebar._settings, dpi=1000)
 
@@ -1460,6 +1506,23 @@ class TestLS5000RollWorkflow(ScanSidebarTestCase):
 
         _select_device(self.sidebar, STOCK_SA21_DEVICE)
         self.assertTrue(self.sidebar.roll_preview_btn.isHidden())
+
+    def test_ls50_never_offers_the_packed_roll_workflow(self):
+        """The packed engine replays a recording pinned to LS-5000 firmware 1.03
+        and refuses any other device on its first USB command, so offering the
+        roll button here would only produce a hardware-level failure."""
+        _select_device(self.sidebar, LS50_DEVICE)
+
+        self.assertTrue(self.sidebar.roll_preview_btn.isHidden())
+        self.assertFalse(self.sidebar._supports_packed_roll(LS50_DEVICE))
+
+    def test_ls50_still_gets_single_frame_selection_from_its_feeder(self):
+        """A 6-frame SA-21 is a real transport: no packed roll, but frame select
+        must still work for ordinary SANE scans."""
+        _select_device(self.sidebar, LS50_DEVICE)
+
+        self.assertTrue(self.sidebar.frame_spin.isEnabled())
+        self.assertEqual(self.sidebar.frame_spin.maximum(), 6)
 
     def test_load_roll_thumbnails_sends_preview_request_and_locks_controls(self):
         _select_device(self.sidebar, FULL_DEVICE)

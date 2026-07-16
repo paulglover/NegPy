@@ -45,6 +45,7 @@ from negpy.infrastructure.scanners.ls5000_single_pass.capture_process import (
     compare_reviewed_roll_fingerprints,
 )
 from negpy.infrastructure.scanners.base import ScannerCapabilities, ScannerDevice
+from negpy.infrastructure.scanners.coolscan import SA30_FRAME_CAPACITY, profile_for_model
 from negpy.infrastructure.scanners.settings import (
     MAX_PREVIEW_METER_INSET_PERCENT,
     ScannerSettings,
@@ -615,17 +616,21 @@ class ScanSidebar(QWidget):
         return None
 
     @staticmethod
-    def _is_ls5000(device: ScannerDevice | None) -> bool:
+    def _supports_packed_roll(device: ScannerDevice | None) -> bool:
+        """Whether the packed single-pass engine can drive this device.
+
+        Only the LS-5000: the engine replays a wire recording captured from one,
+        so every other Coolscan scans through SANE.
+        """
         if device is None:
             return False
-        normalized_model = device.model.upper().replace(" ", "-")
-        return "LS-5000" in normalized_model
+        return profile_for_model(device.model).supports_packed_roll
 
     def _can_configure_sa30_profile(
         self,
         device: ScannerDevice | None,
     ) -> bool:
-        if not self._is_ls5000(device) or device is None:
+        if not self._supports_packed_roll(device) or device is None:
             return False
         caps = device.capabilities
         return caps.adapter_frame_control and caps.adapter_frame_capacity is None
@@ -634,21 +639,22 @@ class ScanSidebar(QWidget):
         self,
         device: ScannerDevice | None,
     ) -> int | None:
-        if not self._is_ls5000(device) or device is None:
+        if not self._supports_packed_roll(device) or device is None:
             return None
+        expected = profile_for_model(device.model).frame_capacity
         caps = device.capabilities
         if caps.adapter_frame_capacity is not None:
-            return 40 if caps.adapter_frame_capacity == 40 else None
+            return expected if caps.adapter_frame_capacity == expected else None
         profile_enabled = type(self._settings.sa30_compatible_roll_feeder) is bool and self._settings.sa30_compatible_roll_feeder
         if caps.adapter_frame_control and profile_enabled:
-            return 40
+            return expected
         return None
 
     def _supports_ls5000_roll_workflow(
         self,
         device: ScannerDevice | None,
     ) -> bool:
-        return self._effective_roll_capacity(device) == 40
+        return self._effective_roll_capacity(device) == SA30_FRAME_CAPACITY
 
     def _clear_roll_preview(self) -> None:
         """Clear stale thumbnails without sending another worker command."""
@@ -734,12 +740,12 @@ class ScanSidebar(QWidget):
                     "Connected · Feeder parked or empty · Preview can try to re-arm",
                     "warning",
                 )
-            elif self._is_ls5000(device) and caps.adapter_frame_capacity == 40:
+            elif self._supports_packed_roll(device) and caps.adapter_frame_capacity == SA30_FRAME_CAPACITY:
                 self._set_scanner_status(
-                    "Connected · Roll feeder ready · 40 slots",
+                    f"Connected · Roll feeder ready · {SA30_FRAME_CAPACITY} slots",
                     "ready",
                 )
-            elif self._is_ls5000(device) and caps.adapter_frame_capacity is not None:
+            elif caps.adapter_frame_capacity is not None:
                 self._set_scanner_status(
                     f"Connected · Feeder ready · {caps.adapter_frame_capacity} slots",
                     "ready",
@@ -783,10 +789,14 @@ class ScanSidebar(QWidget):
                 if d == best_depth:
                     label += " (Best quality)"
                 self.depth_combo.addItem(label, d)
-        if self._settings.depth:
-            idx = self.depth_combo.findData(self._settings.depth)
-            if idx >= 0:
-                self.depth_combo.setCurrentIndex(idx)
+        # Fall back to the device's best depth rather than leaving the combo on
+        # its first entry: a saved 16 does not exist on a 14-bit scanner, and
+        # silently landing on 8-bit throws away half the scan's information.
+        idx = self.depth_combo.findData(self._settings.depth) if self._settings.depth else -1
+        if idx < 0 and caps.supported_depths:
+            idx = self.depth_combo.findData(max(caps.supported_depths))
+        if idx >= 0:
+            self.depth_combo.setCurrentIndex(idx)
 
         # IR
         self.ir_check.setEnabled(caps.ir_channel)

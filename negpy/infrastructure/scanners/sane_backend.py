@@ -276,6 +276,18 @@ def _find_eject_option(opt) -> str | None:
     return None
 
 
+def _sane_container_depth(requested_depth: int) -> int:
+    """The container SANE ships `requested_depth` samples in — 8 or 16 bits.
+
+    coolscan3 takes the scanner's native depth on the `depth` option (10, 12 or
+    14 on some Coolscans; an LS-50 offers 8 and 14), then reports 16 back from
+    get_parameters() and rescales the samples to fill the wider container. So a
+    14-bit request yields full-range uint16, and the container — never the
+    requested value — decides the dtype.
+    """
+    return 8 if requested_depth <= 8 else 16
+
+
 def _option_is_usable(option) -> bool:
     """Fail-closed capability probe for the new coolscan3 inline option."""
     for method_name in ("is_active", "is_settable"):
@@ -503,8 +515,12 @@ def _validate_inline_rgbi_parameters(
         raise RuntimeError(f"{context} reported last_frame={last_frame!r}; expected true for one inline RGBI frame")
     if type(returned_depth) is not int or returned_depth not in (8, 16):
         raise RuntimeError(f"{context} reported unusable sample depth {returned_depth!r}; expected 8 or 16 bits")
-    if returned_depth != requested_depth:
-        raise RuntimeError(f"{context} reported sample depth {returned_depth}, but the scan requested {requested_depth}")
+    expected_container = _sane_container_depth(requested_depth)
+    if returned_depth != expected_container:
+        raise RuntimeError(
+            f"{context} reported sample depth {returned_depth}, but the scan requested {requested_depth} "
+            f"(expected a {expected_container}-bit container)"
+        )
     if type(pixels_per_line) is not int or pixels_per_line <= 0 or type(lines) is not int or lines <= 0:
         raise RuntimeError(f"{context} reported invalid frame dimensions {pixels_per_line!r}x{lines!r}")
     expected_bytes_per_line = pixels_per_line * 4 * math.ceil(returned_depth / 8)
@@ -1500,8 +1516,21 @@ class SaneBackend:
         return devices
 
     def refresh_devices(self) -> list[ScannerDevice]:
-        """Clear cache and rescan."""
+        """Re-initialize SANE and rescan.
+
+        A backend senses its film adapter once, at init: coolscan3(5) BUGS warns
+        that with no strip in the feeder "the --frame option will not appear at
+        all", and recommends restarting the frontend after swapping adapters.
+        Re-opening the device is not enough, so loading film would otherwise
+        leave frame selection greyed out until NegPy itself was restarted.
+        """
         self._devices_cache = None
+        if self._sane_initialized:
+            try:
+                self._sane.exit()
+            except Exception:
+                logger.warning("SANE exit failed before re-init; continuing", exc_info=True)
+            self._sane_initialized = False
         return self.list_devices()
 
     def probe_device(self, device_id: str) -> ScannerDevice | None:
@@ -2009,7 +2038,7 @@ class SaneBackend:
                 # coolscan3 raw-stream reinterpretation or metadata gates.
                 rgb_array, ir_array = _split_rgbi(rgb_array)
 
-            expected_dtype = np.uint16 if params.depth == 16 else np.uint8
+            expected_dtype = np.uint16 if _sane_container_depth(params.depth) == 16 else np.uint8
             if rgb_array.dtype != expected_dtype:
                 logger.warning(
                     f"Scanner returned {rgb_array.dtype} for depth={params.depth}; "
