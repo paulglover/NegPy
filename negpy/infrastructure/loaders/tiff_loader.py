@@ -7,7 +7,6 @@ from negpy.domain.interfaces import IImageLoader
 from negpy.domain.models import ColorSpace
 from negpy.kernel.image.logic import srgb_to_linear, uint8_to_float32, uint16_to_float32
 from negpy.infrastructure.loaders.helpers import NonStandardFileWrapper, identify_color_space_from_icc, read_orientation
-from negpy.infrastructure.tiff_contract import has_linear_scanner_rgb_marker
 from negpy.kernel.system.logging import get_logger
 
 logger = get_logger(__name__)
@@ -128,7 +127,6 @@ class TiffLoader(IImageLoader):
 
     def load(self, file_path: str) -> Tuple[ContextManager[Any], dict]:
         img = iio.imread(file_path)
-        source_is_uint16_rgb = img.dtype == np.uint16 and img.ndim == 3 and img.shape[2] >= 3
         ir: Optional[np.ndarray] = None
         ir_valid_mask: Optional[np.ndarray] = None
 
@@ -153,7 +151,6 @@ class TiffLoader(IImageLoader):
             f32 = np.clip(img.astype(np.float32), 0, 1)
 
         icc_bytes: bytes | None = None
-        has_linear_marker = False
         try:
             with tifffile.TiffFile(file_path) as tif:
                 page = tif.pages[0]
@@ -161,25 +158,19 @@ class TiffLoader(IImageLoader):
                 tag = tags.get("InterColorProfile") if tags is not None else None
                 if tag is not None and tag.value:
                     icc_bytes = bytes(tag.value)
-                has_linear_marker = tags is not None and has_linear_scanner_rgb_marker(tags)
         except Exception:
             icc_bytes = None
-            has_linear_marker = False
 
-        # The marker's v1 contract is specifically uint16 RGB.  Fail closed if
-        # a malformed or externally rewritten TIFF carries it on another sample
-        # layout instead of silently treating unrelated code values as linear.
-        linear_scanner_rgb = has_linear_marker and source_is_uint16_rgb
-        if has_linear_marker and not source_is_uint16_rgb:
-            logger.warning(f"Ignoring incompatible linear scanner RGB marker in {file_path}")
-
-        color_space = identify_color_space_from_icc(icc_bytes) or ColorSpace.SRGB.value
-        if color_space == ColorSpace.SRGB.value and not linear_scanner_rgb:
+        color_space = identify_color_space_from_icc(icc_bytes)
+        if color_space is None and img.dtype == np.uint8:
+            # Untagged 8-bit is display-encoded in practice. Untagged 16-bit is
+            # scanner-raw linear, which no ColorSpace names, so it stays None.
+            color_space = ColorSpace.SRGB.value
+        if color_space == ColorSpace.SRGB.value:
             f32 = srgb_to_linear(f32)
         metadata = {
             "orientation": read_orientation(file_path),
             "color_space": color_space,
-            "sample_encoding": "linear-scanner-rgb" if linear_scanner_rgb else "display-encoded",
             "icc_profile": icc_bytes,
             "ir": ir,
             "ir_valid_mask": ir_valid_mask,

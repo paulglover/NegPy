@@ -10,6 +10,7 @@ from PyQt6.QtCore import QAbstractListModel, QModelIndex, QObject, Qt, pyqtSigna
 from negpy.desktop.view.canvas.crop_guides import CropGuide
 from negpy.domain.models import ExportPreset, WorkspaceConfig
 from negpy.features.rgbscan.models import RgbScanConfig
+from negpy.infrastructure.display.color_spaces import WORKING_COLOR_SPACE
 from negpy.infrastructure.storage.repository import StorageRepository
 from negpy.kernel.system.config import APP_CONFIG
 from negpy.services.assets.sidecar import load_or_promote
@@ -36,7 +37,7 @@ class AppState:
     current_file_hash: Optional[str] = None
     source_cs: str = ""
     config: WorkspaceConfig = field(default_factory=WorkspaceConfig)
-    workspace_color_space: str = "Adobe RGB"
+    workspace_color_space: str = WORKING_COLOR_SPACE
     is_processing: bool = False
     active_tool: ToolMode = ToolMode.NONE
     # Colour page region (0 Global, 1 Shadows, 2 Highlights): scopes the WB
@@ -53,6 +54,7 @@ class AppState:
     preview_raw: Optional[Any] = None
     preview_ir: Optional[Any] = None  # downsampled IR float32 [0,1] (H,W); None if source has no IR
     has_ir: bool = False
+    ir_degenerate: bool = False  # IR plane carries image content (B&W/Kodachrome) → IR restore disabled
     original_res: tuple[int, int] = (0, 0)
     clipboard: Optional[WorkspaceConfig] = None
 
@@ -86,6 +88,10 @@ class AppState:
     # Crop tool composition guide (CropGuide value); display-only, so not in GeometryConfig
     crop_guide: str = "thirds"
     crop_guide_orientation: int = 0
+
+    # Dust-detection overlay mode ("off"|"spots"|"marked"|"ir"); display-only,
+    # session-only diagnostic — never persisted.
+    dust_overlay_mode: str = "off"
 
     # Reverse scroll-wheel zoom direction on the image viewer (scroll up = zoom out).
     invert_zoom_scroll: bool = False
@@ -642,17 +648,21 @@ class DesktopSessionManager(QObject):
             config = replace(config, process=replace(config.process, linear_raw=bool(sticky_linear_raw)))
 
         # Processing toggles (Auto Density / Auto Grade / Shadow Neutral / Paper
-        # White) are workflow preferences, not per-image looks: carry them to
-        # fresh files unless explicitly changed per file.
+        # White / True Black / Cast Removal) are workflow preferences, not
+        # per-image looks: carry them to fresh files unless explicitly changed per file.
         new_exp = config.exposure
         for key, attr in (
             ("last_auto_exposure", "auto_exposure"),
             ("last_auto_normalize_contrast", "auto_normalize_contrast"),
             ("last_paper_dmin", "paper_dmin"),
+            ("last_true_black", "true_black"),
         ):
             val = self.repo.get_global_setting(key)
             if val is not None:
                 new_exp = replace(new_exp, **{attr: bool(val)})
+        sticky_cast_removal = self.repo.get_global_setting("last_cast_removal_strength")
+        if sticky_cast_removal is not None:
+            new_exp = replace(new_exp, cast_removal_strength=float(sticky_cast_removal))
         config = replace(config, exposure=new_exp)
 
         # Paper stock is roll-wide; render guards cross-mode leak.
@@ -691,6 +701,8 @@ class DesktopSessionManager(QObject):
                 "last_auto_exposure": config.exposure.auto_exposure,
                 "last_auto_normalize_contrast": config.exposure.auto_normalize_contrast,
                 "last_paper_dmin": config.exposure.paper_dmin,
+                "last_true_black": config.exposure.true_black,
+                "last_cast_removal_strength": config.exposure.cast_removal_strength,
                 "last_paper_profile": config.exposure.paper_profile,
                 "last_toe": config.exposure.toe,
                 "last_toe_width": config.exposure.toe_width,
@@ -709,6 +721,26 @@ class DesktopSessionManager(QObject):
                 "last_protect_original_metadata": config.metadata.protect_original_metadata,
             }
         )
+
+    def _hydrate_asset_config(self, asset: dict) -> tuple[WorkspaceConfig, bool]:
+        """Build an asset's effective config and report whether it had saved edits."""
+        saved_config = load_or_promote(self.repo, asset["hash"], asset["path"])
+        is_new = saved_config is None
+        if saved_config is not None:
+            config = self._apply_sticky_settings(saved_config, only_global=True)
+        else:
+            config = self._apply_sticky_settings(WorkspaceConfig(), only_global=False)
+        return resolve_asset_rgbscan(config, asset), is_new
+
+    def config_for_asset(self, asset: dict) -> WorkspaceConfig:
+        """Return an asset's hydrated config without changing the active session state.
+
+        Saved DB/path/sidecar edits retain their per-file settings and receive only
+        global overlays. Fresh assets start from clean defaults plus sticky workflow
+        preferences. RGB-scan paths always come from the asset itself.
+        """
+        config, _ = self._hydrate_asset_config(asset)
+        return config
 
     def select_file(self, index: int, selection_override: Optional[List[int]] = None) -> None:
         """
@@ -741,23 +773,7 @@ class DesktopSessionManager(QObject):
             self.state.undo_index = self.repo.get_max_history_index(file_info["hash"])
             self.state.max_history_index = self.state.undo_index
 
-            saved_config = load_or_promote(self.repo, file_info["hash"], file_info["path"])
-            self.state.current_file_is_new = saved_config is None
-
-            if saved_config:
-                self.state.config = self._apply_sticky_settings(saved_config, only_global=True)
-            else:
-                self.state.config = self._apply_sticky_settings(WorkspaceConfig(), only_global=False)
-
-            # RGB-scan triplet: the green/blue exposures travel with the asset entry.
-            green, blue = file_info.get("green_path"), file_info.get("blue_path")
-            if green and blue:
-                from negpy.features.rgbscan.models import RgbScanConfig
-
-                align = bool(file_info.get("align", self.state.config.rgbscan.align))
-                self.state.config = replace(
-                    self.state.config, rgbscan=RgbScanConfig(enabled=True, green_path=green, blue_path=blue, align=align)
-                )
+            self.state.config, self.state.current_file_is_new = self._hydrate_asset_config(file_info)
 
             # Mask hide-state is keyed by index into this file's masks; the swap invalidates it.
             self.state.local_hidden_masks = set()
@@ -881,6 +897,24 @@ class DesktopSessionManager(QObject):
 
         if render:
             self.state_changed.emit()
+
+    def persist_active_batch_config(self, config: WorkspaceConfig) -> None:
+        """Persist Auto Crop All before exposing it as active in-memory state.
+
+        Non-active Auto Crop All results are written directly. This companion path
+        preserves that behavior while ensuring a storage error cannot leave an
+        unrendered crop live in memory.
+        """
+        if not self.state.current_file_hash:
+            raise RuntimeError("Cannot persist batch settings without an active file")
+        self.repo.save_file_settings(
+            self.state.current_file_hash,
+            config,
+            file_path=self.state.current_file_path or "",
+        )
+        self.state.config = config
+        self._config_dirty = True
+        self.settings_saved.emit()
 
     def push_external_history(self, file_hash: str, old_config: WorkspaceConfig, new_config: WorkspaceConfig) -> None:
         """Record a bulk apply (roll bake, apply-to-roll…) in a NON-ACTIVE file's

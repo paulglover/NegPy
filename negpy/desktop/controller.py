@@ -13,11 +13,16 @@ from negpy.desktop.power_assertion import (
     UnattendedPowerAssertion,
     acquire_unattended_power_assertion,
 )
+from negpy.desktop.render_memo import RenderMemo
 from negpy.desktop.session import AppState, DesktopSessionManager, ToolMode, resolve_asset_rgbscan
 from negpy.desktop.workers.export import ExportTask, ExportWorker, find_export_conflicts
 from negpy.desktop.workers.render import (
     AssetDiscoveryTask,
     AssetDiscoveryWorker,
+    BatchAutoCropInput,
+    BatchAutoCropResult,
+    BatchAutoCropTask,
+    BatchAutoCropWorker,
     NormalizationTask,
     NormalizationWorker,
     PreviewLoadTask,
@@ -61,7 +66,7 @@ from negpy.features.exposure.logic import (
 from negpy.features.exposure.models import ExposureConfig
 from negpy.features.finish.models import FinishConfig
 from negpy.features.geometry.logic import apply_fine_rotation, detect_closest_aspect_ratio
-from negpy.features.geometry.models import FINE_ROTATION_LIMIT
+from negpy.features.geometry.models import FINE_ROTATION_LIMIT, AutocropMode
 from negpy.features.lab.models import LabConfig
 from negpy.features.local.models import LocalAdjustmentsConfig
 from negpy.features.process.models import ProcessMode, invalidate_local_bounds
@@ -98,6 +103,31 @@ class _PendingCaptureImport:
 
 def _capture_import_key(path: str) -> str:
     return os.path.normcase(os.path.abspath(path))
+
+
+def _autocrop_fingerprint(config: WorkspaceConfig, workspace_color_space: str) -> tuple:
+    """Identity of every setting that changes detection pixels or crop coordinates."""
+    geometry = config.geometry
+    flatfield = config.flatfield
+    rgbscan = config.rgbscan
+    return (
+        int(geometry.rotation),
+        round(float(geometry.fine_rotation), 7),
+        bool(geometry.flip_horizontal),
+        bool(geometry.flip_vertical),
+        str(geometry.autocrop_mode),
+        str(geometry.autocrop_ratio),
+        int(geometry.autocrop_offset),
+        bool(flatfield.apply),
+        str(flatfield.reference_path),
+        round(float(flatfield.k1), 9),
+        bool(config.process.linear_raw),
+        bool(rgbscan.enabled),
+        str(rgbscan.green_path),
+        str(rgbscan.blue_path),
+        bool(rgbscan.align),
+        str(workspace_color_space),
+    )
 
 
 @dataclass(frozen=True)
@@ -151,9 +181,11 @@ class AppController(QObject):
     render_requested = pyqtSignal(RenderTask)
     preview_load_requested = pyqtSignal(PreviewLoadTask)
     normalization_requested = pyqtSignal(NormalizationTask)
+    batch_autocrop_requested = pyqtSignal(BatchAutoCropTask)
     analysis_buffer_preview_requested = pyqtSignal(float)
     rotation_guide_requested = pyqtSignal()
     crop_guide_changed = pyqtSignal()
+    dust_overlay_changed = pyqtSignal()
     asset_discovery_requested = pyqtSignal(AssetDiscoveryTask)
     thumbnail_requested = pyqtSignal(list)
     thumbnail_update_requested = pyqtSignal(ThumbnailUpdateTask)
@@ -240,8 +272,17 @@ class AppController(QObject):
         self._cleaned_up = False
         self._active_batch: Optional[str] = None
         self._ls5000_roll_power_assertion: UnattendedPowerAssertion | None = None
+        self._active_batch_title = ""
+        self._active_batch_abortable = False
+        self._batch_serial = 0
+        self._active_batch_token: Optional[int] = None
+        self._autocrop_batch_token: Optional[int] = None
+        self._autocrop_dispatched = 0
+        self._autocrop_preflight_skipped = 0
+        self._autocrop_cancel_requested = False
 
         self.preview_service = PreviewManager()
+        self.batch_autocrop_preview_service = PreviewManager()
         self.watcher = FolderWatchService()
         self.asset_store = LocalAssetStore(APP_CONFIG.cache_dir, APP_CONFIG.user_icc_dir)
         self.asset_store.initialize()
@@ -265,6 +306,8 @@ class AppController(QObject):
         self.norm_thread = QThread()
         self.norm_worker = NormalizationWorker(self.preview_service, self.session.repo)
         self.norm_worker.moveToThread(self.norm_thread)
+        self.batch_autocrop_worker = BatchAutoCropWorker(self.batch_autocrop_preview_service)
+        self.batch_autocrop_worker.moveToThread(self.norm_thread)
         self.norm_thread.start()
 
         self.discovery_thread = QThread()
@@ -297,6 +340,10 @@ class AppController(QObject):
         self.canvas: Any = None
         self._is_rendering = False
         self._pending_render_task: Any = None
+
+        # Last displayed render per frame — navigate-back paints it instantly
+        # while the authoritative render refreshes underneath.
+        self._render_memo = RenderMemo()
 
         self._render_debounce = QTimer()
         self._render_debounce.setSingleShot(True)
@@ -411,7 +458,7 @@ class AppController(QObject):
         self.export_worker.progress.connect(self.export_progress.emit)
         self.export_worker.progress.connect(self._on_batch_progress)
         self.export_worker.finished.connect(self._on_export_finished)
-        self.export_worker.cancelled.connect(self._on_batch_cancelled)
+        self.export_worker.cancelled.connect(self._on_export_batch_cancelled)
         self.export_worker.error.connect(self._on_render_error)
         self.export_worker.error.connect(self._on_export_task_error)
 
@@ -420,18 +467,26 @@ class AppController(QObject):
         self.thumbnail_update_requested.connect(self.thumb_worker.update_rendered)
         self.thumb_worker.finished.connect(self._on_thumbnails_finished)
         self.thumb_worker.error.connect(self._on_render_error)
+        self.thumb_worker.error.connect(self._on_thumbnail_batch_error)
 
         self.normalization_requested.connect(self.norm_worker.process)
         self.norm_worker.progress.connect(self._on_normalization_progress)
         self.norm_worker.finished.connect(self._on_normalization_finished)
-        self.norm_worker.cancelled.connect(self._on_batch_cancelled)
+        self.norm_worker.cancelled.connect(self._on_normalization_cancelled)
         self.norm_worker.error.connect(self._on_render_error)
-        self.norm_worker.error.connect(self._on_batch_error)
+        self.norm_worker.error.connect(self._on_normalization_error)
+
+        self.batch_autocrop_requested.connect(self.batch_autocrop_worker.process)
+        self.batch_autocrop_worker.progress.connect(self._on_batch_autocrop_progress)
+        self.batch_autocrop_worker.finished.connect(self._on_batch_autocrop_finished)
+        self.batch_autocrop_worker.cancelled.connect(self._on_batch_autocrop_cancelled)
+        self.batch_autocrop_worker.error.connect(self._on_batch_autocrop_error)
 
         self.asset_discovery_requested.connect(self.discovery_worker.process)
         self.discovery_worker.progress.connect(self._on_discovery_progress)
         self.discovery_worker.finished.connect(self._on_discovery_finished)
         self.discovery_worker.error.connect(self._on_render_error)
+        self.discovery_worker.error.connect(self._on_discovery_batch_error)
 
         self.preview_load_requested.connect(self.preview_load_worker.process)
         self.preview_load_worker.splash.connect(self._on_splash_preview)
@@ -491,6 +546,7 @@ class AppController(QObject):
         self.capture_worker.light_temp_polled.connect(self.light_temp_polled.emit)
 
         self.session.active_file_changing.connect(lambda: self._update_thumbnail_from_state(force_readback=True))
+        self.session.session_emptied.connect(self._render_memo.clear)
         self.session.file_selected.connect(self.load_file)
         self.session.state_changed.connect(self.config_updated.emit)
         self.session.state_changed.connect(self._render_debounce.start)
@@ -499,9 +555,10 @@ class AppController(QObject):
     def generate_missing_thumbnails(self) -> None:
         missing = [f for f in self.state.uploaded_files if f["name"] not in self.state.thumbnails]
         if missing:
+            if self._begin_batch("thumbnails", "Generating thumbnails", abortable=False) is None:
+                return
             self._thumb_requested = [f["name"] for f in missing]
             self.set_status("GENERATING THUMBNAILS...")
-            self._begin_batch("Generating thumbnails", abortable=False)
             self.thumbnail_requested.emit(missing)
 
     def _on_thumbnail_progress(self, current: int, total: int, name: str) -> None:
@@ -510,9 +567,8 @@ class AppController(QObject):
         self.batch_progress.emit(current, total, name)
 
     def _on_thumbnails_finished(self, new_thumbs: Dict[str, Any]) -> None:
-        self.set_status("GALLERIES UPDATED", 3000)
         self.status_progress_requested.emit(0, 0)
-        self._end_batch()
+        self._end_batch("thumbnails")
         for name, pil_img in new_thumbs.items():
             if pil_img:
                 u8_arr = np.array(pil_img.convert("RGB"))
@@ -533,30 +589,76 @@ class AppController(QObject):
 
     # --- Batch progress popup -------------------------------------------------
 
-    def _begin_batch(self, title: str, abortable: bool) -> None:
-        self._active_batch = title if abortable else None
+    def _begin_batch(self, owner: str, title: str, abortable: bool) -> Optional[int]:
+        """Claim the shared batch lane and return its generation token."""
+        if self._active_batch is not None:
+            self.set_status(f"{self._active_batch_title} is already running", 3000)
+            return None
+        self._batch_serial += 1
+        self._active_batch = owner
+        self._active_batch_title = title
+        self._active_batch_abortable = abortable
+        self._active_batch_token = self._batch_serial
         self.batch_started.emit(title, abortable)
+        return self._active_batch_token
 
-    def _end_batch(self) -> None:
+    def _batch_busy(self, requested: str) -> bool:
+        if self._active_batch is None:
+            return False
+        self.set_status(f"Cannot start {requested} while {self._active_batch_title} is running", 3000)
+        return True
+
+    def _end_batch(self, owner: str, token: Optional[int] = None) -> bool:
+        """Release only the batch generation that owns the progress lane."""
+        if self._active_batch != owner:
+            return False
+        if token is not None and token != self._active_batch_token:
+            return False
         self._active_batch = None
+        self._active_batch_title = ""
+        self._active_batch_abortable = False
+        self._active_batch_token = None
         self.batch_finished.emit()
+        if self._pending_asset_discoveries and not self._discovery_running:
+            QTimer.singleShot(0, self._start_next_asset_discovery)
+        return True
 
     def _on_batch_progress(self, current: int, total: int, name: str) -> None:
         self.batch_progress.emit(current, total, name)
 
-    def _on_batch_cancelled(self) -> None:
+    def _on_batch_cancelled(self, owner: str) -> None:
         self.set_status("Aborted", 3000)
-        self._end_batch()
+        self._end_batch(owner)
 
-    def _on_batch_error(self, _message: str) -> None:
-        self._end_batch()
+    def _on_export_batch_cancelled(self) -> None:
+        owner = self._active_batch if self._active_batch in ("export", "contact_sheet") else "export"
+        self._on_batch_cancelled(owner)
+
+    def _on_discovery_batch_error(self, _message: str) -> None:
+        self._discovery_running = False
+        self._end_batch("discovery")
+
+    def _on_thumbnail_batch_error(self, _message: str) -> None:
+        self._on_batch_error("thumbnails")
+
+    def _on_normalization_cancelled(self) -> None:
+        self._on_batch_cancelled("normalization")
+
+    def _on_normalization_error(self, _message: str) -> None:
+        self._on_batch_error("normalization")
+
+    def _on_batch_error(self, owner: str) -> None:
+        self._end_batch(owner)
 
     def abort_active_batch(self) -> None:
         """Requests cancellation of the running abortable batch (export or analysis)."""
-        if self._active_batch in ("Exporting", "Contact sheet"):
+        if self._active_batch in ("export", "contact_sheet"):
             self.export_worker.cancel()
-        elif self._active_batch == "Analyzing roll":
+        elif self._active_batch == "normalization":
             self.norm_worker.cancel()
+        elif self._active_batch == "autocrop":
+            self._autocrop_cancel_requested = True
+            self.batch_autocrop_worker.cancel(self._autocrop_batch_token)
 
     def saved_session_paths(self) -> List[str]:
         """Returns last session's file paths that still exist on disk."""
@@ -601,6 +703,11 @@ class AppController(QObject):
             self._pending_asset_discoveries.append(request)
             return
 
+        if self._active_batch is not None:
+            self._pending_asset_discoveries.append(request)
+            self.set_status(f"Queued asset discovery until {self._active_batch_title} finishes", 3000)
+            return
+
         self._start_asset_discovery(request)
 
     def _start_asset_discovery(self, request: _DiscoveryRequest) -> None:
@@ -608,13 +715,15 @@ class AppController(QObject):
 
         from negpy.infrastructure.loaders.constants import SUPPORTED_RAW_EXTENSIONS
 
+        if self._begin_batch("discovery", "Hashing files", abortable=False) is None:
+            self._pending_asset_discoveries.insert(0, request)
+            return
         self._discovery_running = True
         self._auto_open_after_discovery = request.auto_open
         self._replace_after_discovery = request.replace_existing
         self._reselect_after_discovery = request.reselect_path
         self._active_discovery_keys = frozenset(_capture_import_key(path) for path in request.paths)
         self.set_status("SCANNING FOR ASSETS...")
-        self._begin_batch("Hashing files", abortable=False)
         task = AssetDiscoveryTask(
             paths=list(request.paths),
             supported_extensions=tuple(SUPPORTED_RAW_EXTENSIONS),
@@ -624,7 +733,7 @@ class AppController(QObject):
         self.asset_discovery_requested.emit(task)
 
     def _start_next_asset_discovery(self) -> None:
-        if self._pending_asset_discoveries:
+        if self._pending_asset_discoveries and not self._discovery_running and self._active_batch is None:
             self._start_asset_discovery(self._pending_asset_discoveries.pop(0))
 
     def set_rgb_scan_mode(self, enabled: bool) -> None:
@@ -651,7 +760,11 @@ class AppController(QObject):
         """
         Adds discovered assets to the session and starts thumbnail generation.
         """
-        self._end_batch()
+        ended_batch = self._end_batch("discovery")
+        if not ended_batch and self._active_batch is None:
+            # Preserve the completion signal for direct invocations and late
+            # delivery without releasing a newer batch owner.
+            self.batch_finished.emit()
         self.status_progress_requested.emit(0, 0)
         self._discovery_running = False
         auto_open = self._auto_open_after_discovery
@@ -717,6 +830,27 @@ class AppController(QObject):
                 return f.get("hash")
         return None
 
+    def _render_memo_key(self) -> str:
+        """Identity of everything that shapes the displayed render of the current
+        config: the edit itself plus every display-path input. Any mismatch is a
+        memo miss, so navigate-back only skips straight to pixels that would be
+        reproduced exactly."""
+        import hashlib
+        import json
+
+        proofing = self.state.soft_proof_enabled
+        parts = (
+            json.dumps(self.state.config.to_dict(), sort_keys=True, default=str),
+            self.state.hq_preview,
+            self.state.workspace_color_space,
+            self.state.gpu_enabled,
+            proofing,
+            self.state.icc_input_path if proofing else None,
+            self.effective_output_icc() if proofing else None,
+            hashlib.md5(self.state.monitor_icc_bytes).hexdigest() if self.state.monitor_icc_bytes else "",
+        )
+        return hashlib.md5(repr(parts).encode()).hexdigest()
+
     def load_file(self, file_path: str, preserve_zoom: bool = False, force_detect: bool = False) -> None:
         """
         Dispatches RAW decode to a background worker to keep the UI thread free.
@@ -724,16 +858,31 @@ class AppController(QObject):
         self._prefetch_gen += 1
         self._preview_load_t0 = time.perf_counter()
         self._requested_file_path = file_path
+
+        # Navigate-back fast path: the frame's last render is memoized and nothing
+        # that shaped it has changed (select_file already hydrated its config), so
+        # paint it now — no spinner, no toasts — and let the real render refresh
+        # metrics quietly underneath.
+        target_hash = self._file_hash_for_path(file_path)
+        memo = self._render_memo.get(target_hash, self._render_memo_key()) if target_hash else None
+
         if not preserve_zoom:
             self.zoom_requested.emit(1.0)
-        self.set_status(f"Loading {os.path.basename(file_path)}...")
-        self.loading_started.emit()
+        if memo is None:
+            self.loading_started.emit()
         self._thumb_config = None
 
         self._render_cleanup_requested.emit()
         # The cleanup destroys the GPU textures last_metrics still points at; drop the
         # densitometer's probe source so hover readouts go quiet until the next render.
         self.state.last_metrics.pop("normalized_log", None)
+
+        if memo is not None:
+            with self.state.metrics_lock:
+                self.state.last_metrics["base_positive"] = memo["base_positive"]
+                self.state.last_metrics["content_rect"] = memo.get("content_rect")
+                self.state.last_metrics["splash"] = False
+            self.image_updated.emit()
 
         self.state.preview_raw = None
         self.state.preview_ir = None
@@ -771,6 +920,9 @@ class AppController(QObject):
                 use_camera_wb=not self.state.config.process.linear_raw,
                 full_resolution=self.state.hq_preview,
                 file_hash=self._file_hash_for_path(file_path),
+                # A memoized frame is already painted — the embedded-JPEG splash
+                # would repaint stale pixels over it.
+                use_splash=memo is None,
                 detect_mode=(
                     pending_import.detect_mode
                     if pending_import is not None
@@ -813,6 +965,8 @@ class AppController(QObject):
         self.state.preview_raw = raw
         self.state.preview_ir = ir_preview
         self.state.has_ir = ir_preview is not None
+        if not self.state.has_ir and self.state.dust_overlay_mode == "ir":
+            self.state.dust_overlay_mode = "off"
         self.state.original_res = dims
         self.state.current_file_path = file_path
         self.state.source_cs = source_cs
@@ -900,6 +1054,12 @@ class AppController(QObject):
             self.session.update_config(replace(self.state.config, process=new_proc), render=False)
             self._crop_bounds_dirty = False
         if preview_mode_changed:
+            if leaving_crop:
+                # Same spinner/overlay treatment as an initial file load: the bounds
+                # recompute above plus this render can take a noticeable moment on a
+                # large HQ frame, and image_updated (fired when the render lands)
+                # dismisses it — guaranteed since request_render() runs right below.
+                self.loading_started.emit()
             self.request_render()
 
     def cancel_active_tool(self) -> None:
@@ -917,6 +1077,17 @@ class AppController(QObject):
     def cycle_crop_guide_orientation(self) -> None:
         self.session.set_crop_guide_orientation((self.state.crop_guide_orientation + 1) % 8)
         self.crop_guide_changed.emit()
+
+    def cycle_dust_overlay(self) -> None:
+        """Advance the dust-detection overlay: Off → Marked → IR → Off
+        (IR skipped when the scan has no IR channel). Repaint only — the data is
+        already in state.last_metrics / state.preview_ir, no re-render needed."""
+        seq = ["off", "marked", "ir"]
+        if not self.state.has_ir:
+            seq.remove("ir")
+        cur = self.state.dust_overlay_mode if self.state.dust_overlay_mode in seq else "off"
+        self.state.dust_overlay_mode = seq[(seq.index(cur) + 1) % len(seq)]
+        self.dust_overlay_changed.emit()
 
     def handle_crop_rect_changed(self, nx1: float, ny1: float, nx2: float, ny2: float, persist: bool) -> None:
         """Live-updates (persist=False) or commits (persist=True) the manual crop rect
@@ -1020,6 +1191,9 @@ class AppController(QObject):
                 process=new_proc,
             )
         )
+        # Same spinner/overlay treatment as an initial file load: the bounds
+        # recompute above can take a noticeable moment on a large HQ frame.
+        self.loading_started.emit()
         self.request_render()
 
     def apply_auto_crop(self) -> None:
@@ -1040,7 +1214,153 @@ class AppController(QObject):
                 process=new_proc,
             )
         )
+        self.loading_started.emit()
         self.request_render()
+
+    def _config_for_autocrop_asset(self, asset: dict) -> WorkspaceConfig:
+        """Resolve per-asset settings, including unsaved edits on the active frame."""
+        if asset.get("hash") == self.state.current_file_hash:
+            return resolve_asset_rgbscan(self.state.config, asset)
+        return self.session.config_for_asset(asset)
+
+    def request_batch_auto_crop(self) -> None:
+        """Analyze visible landscape frames together and persist explicit safe crops."""
+        if self._batch_busy("Auto Crop All"):
+            return
+        if self.state.config.geometry.autocrop_mode != AutocropMode.IMAGE:
+            self.set_status("Auto Crop All currently supports Image only mode", 4000)
+            return
+        visible_files = [self.state.uploaded_files[i] for i in self.session.asset_model.visible_actual_indices_ordered()]
+        if not visible_files:
+            return
+
+        frames: list[BatchAutoCropInput] = []
+        preflight_skipped = 0
+        for asset in visible_files:
+            config = self._config_for_autocrop_asset(asset)
+            if config.geometry.manual_crop_rect is not None or config.geometry.autocrop_mode != AutocropMode.IMAGE:
+                preflight_skipped += 1
+                continue
+            frames.append(
+                BatchAutoCropInput(
+                    file_info=asset,
+                    config=config,
+                    fingerprint=_autocrop_fingerprint(config, self.state.workspace_color_space),
+                )
+            )
+
+        if not frames:
+            self.set_status(f"Auto Crop All preserved {preflight_skipped} frame(s); nothing to analyze", 4000)
+            return
+
+        token = self._begin_batch("autocrop", "Auto cropping roll", abortable=True)
+        if token is None:
+            return
+        self._autocrop_batch_token = token
+        self._autocrop_dispatched = len(frames)
+        self._autocrop_preflight_skipped = preflight_skipped
+        self._autocrop_cancel_requested = False
+        self.set_status(f"Auto cropping {len(frames)} frame(s)...")
+        self.batch_autocrop_requested.emit(
+            BatchAutoCropTask(
+                frames=frames,
+                workspace_color_space=self.state.workspace_color_space,
+                generation=token,
+            )
+        )
+
+    def _on_batch_autocrop_progress(self, current: int, total: int, name: str) -> None:
+        self.set_status(f"Auto crop {current}/{total}: {name}")
+        self.status_progress_requested.emit(current, total)
+        self.batch_progress.emit(current, total, name)
+
+    def _on_batch_autocrop_finished(self, results: list[BatchAutoCropResult]) -> None:
+        token = self._autocrop_batch_token
+        if self._active_batch != "autocrop" or token is None or token != self._active_batch_token:
+            return  # stale completion from an older generation
+        if self._autocrop_cancel_requested:
+            self._on_batch_autocrop_cancelled()
+            return
+
+        saved = 0
+        conflicted = 0
+        failed = 0
+        active_changed = False
+        try:
+            for result in results:
+                asset = result.file_info
+                try:
+                    latest = self._config_for_autocrop_asset(asset)
+                    if latest.geometry.manual_crop_rect is not None:
+                        conflicted += 1
+                        continue
+                    if _autocrop_fingerprint(latest, self.state.workspace_color_space) != result.fingerprint:
+                        conflicted += 1
+                        continue
+
+                    rect = result.manual_crop_rect
+                    if len(rect) != 4 or not (0.0 <= rect[0] < rect[2] <= 1.0 and 0.0 <= rect[1] < rect[3] <= 1.0):
+                        conflicted += 1
+                        continue
+                    fine_rotation = latest.geometry.fine_rotation + result.correction_angle
+                    if not np.isfinite(fine_rotation) or abs(fine_rotation) > FINE_ROTATION_LIMIT:
+                        conflicted += 1
+                        continue
+
+                    new_geometry = replace(
+                        latest.geometry,
+                        manual_crop_rect=tuple(float(value) for value in rect),
+                        auto_crop_enabled=False,
+                        fine_rotation=float(fine_rotation),
+                    )
+                    new_process = replace(latest.process, **invalidate_local_bounds(latest.process))
+                    updated = replace(latest, geometry=new_geometry, process=new_process)
+                    if asset.get("hash") == self.state.current_file_hash:
+                        self.session.persist_active_batch_config(updated)
+                        active_changed = True
+                    else:
+                        self.session.repo.save_file_settings(asset["hash"], updated, file_path=asset["path"])
+                    saved += 1
+                except Exception:
+                    failed += 1
+                    logger.exception("Auto Crop All could not persist %s", asset.get("path", asset.get("hash", "frame")))
+        finally:
+            self._end_batch("autocrop", token)
+            self._autocrop_batch_token = None
+            self._autocrop_cancel_requested = False
+            self.status_progress_requested.emit(0, 0)
+
+        unresolved = max(0, self._autocrop_dispatched - len(results))
+        preserved = self._autocrop_preflight_skipped + conflicted
+        failure_suffix = f", failed {failed}" if failed else ""
+        self.set_status(
+            f"Auto Crop All: saved {saved}, preserved {preserved}, unchanged {unresolved}{failure_suffix}",
+            5000,
+        )
+        if active_changed:
+            self.config_updated.emit()
+            self.request_render()
+
+    def _on_batch_autocrop_cancelled(self) -> None:
+        token = self._autocrop_batch_token
+        if token is None:
+            return
+        self._end_batch("autocrop", token)
+        self._autocrop_batch_token = None
+        self._autocrop_cancel_requested = False
+        self.status_progress_requested.emit(0, 0)
+        self.set_status("Auto Crop All aborted; no crops were saved", 4000)
+
+    def _on_batch_autocrop_error(self, message: str) -> None:
+        token = self._autocrop_batch_token
+        if token is None:
+            return
+        self._end_batch("autocrop", token)
+        self._autocrop_batch_token = None
+        self._autocrop_cancel_requested = False
+        self.status_progress_requested.emit(0, 0)
+        logger.error("Auto Crop All failed: %s", message)
+        self.set_status(f"Auto Crop All failed: {message}", 5000)
 
     def detect_aspect_ratio(self) -> None:
         img = self.state.preview_raw
@@ -1097,7 +1417,8 @@ class AppController(QObject):
             replace(
                 self.state.config,
                 retouch=replace(self.state.config.retouch, manual_dust_spots=[], manual_heal_strokes=[]),
-            )
+            ),
+            persist=True,
         )
         self.request_render()
 
@@ -1116,7 +1437,8 @@ class AppController(QObject):
             replace(
                 self.state.config,
                 retouch=replace(self.state.config.retouch, manual_dust_spots=spots, manual_heal_strokes=strokes),
-            )
+            ),
+            persist=True,
         )
         self.request_render()
 
@@ -1136,7 +1458,8 @@ class AppController(QObject):
             replace(
                 self.state.config,
                 retouch=replace(self.state.config.retouch, manual_dust_spots=spots, manual_heal_strokes=strokes),
-            )
+            ),
+            persist=True,
         )
         self.request_render()
 
@@ -1178,7 +1501,8 @@ class AppController(QObject):
             replace(
                 self.state.config,
                 retouch=replace(self.state.config.retouch, manual_heal_strokes=conf.manual_heal_strokes + [stroke]),
-            )
+            ),
+            persist=True,
         )
         self.request_render()
 
@@ -1376,6 +1700,8 @@ class AppController(QObject):
         """
         Initiates background analysis for batch normalization.
         """
+        if self._batch_busy("Batch Analysis"):
+            return
         visible_files = [self.state.uploaded_files[i] for i in self.session.asset_model.visible_actual_indices_ordered()]
         if not visible_files:
             return
@@ -1437,8 +1763,10 @@ class AppController(QObject):
         if reply != QMessageBox.StandardButton.Yes:
             return
 
+        token = self._begin_batch("normalization", "Analyzing roll", abortable=True)
+        if token is None:
+            return
         self.set_status("Starting Batch Normalization...")
-        self._begin_batch("Analyzing roll", abortable=True)
         task = NormalizationTask(
             files=visible_files,
             workspace_color_space=self.state.workspace_color_space,
@@ -1463,7 +1791,7 @@ class AppController(QObject):
         """
         Applies averaged normalization baseline to all files.
         """
-        self._end_batch()
+        self._end_batch("normalization")
         for f_info in self.state.uploaded_files:
             p = self.session.repo.load_file_settings(f_info["hash"]) or replace(self.state.config)
             new_process = replace(
@@ -1986,8 +2314,6 @@ class AppController(QObject):
         if self.state.preview_raw is None:
             return
 
-        self.set_status("Rendering...")
-
         preview_raw = self.state.preview_raw
         if preview_raw is None:
             return
@@ -2002,6 +2328,13 @@ class AppController(QObject):
         icc_input = self.state.icc_input_path if proofing else None
         effective_output = self.effective_output_icc() if proofing else None
 
+        crop_preview_full = self.state.active_tool in (ToolMode.CROP_MANUAL, ToolMode.ANALYSIS_DRAW)
+        # Only a plain render of the saved edit is reproducible on navigate-back;
+        # overrides (compare/flat peek), splash and tool previews are not memoized.
+        memo_key = ""
+        if config_override is None and not ephemeral and not crop_preview_full:
+            memo_key = self._render_memo_key()
+
         task = RenderTask(
             buffer=preview_raw,
             config=config_override if config_override is not None else self.state.config,
@@ -2014,8 +2347,9 @@ class AppController(QObject):
             readback_metrics=readback_metrics,
             ir_buffer=self.state.preview_ir,
             monitor_icc_bytes=self.state.monitor_icc_bytes,
-            crop_preview_full=self.state.active_tool in (ToolMode.CROP_MANUAL, ToolMode.ANALYSIS_DRAW),
+            crop_preview_full=crop_preview_full,
             ephemeral=ephemeral,
+            memo_key=memo_key,
         )
 
         if self._is_rendering:
@@ -2204,6 +2538,8 @@ class AppController(QObject):
 
     def request_export(self) -> None:
         """Exports the current file using the settings currently shown in the Export panel."""
+        if self._batch_busy("export"):
+            return
         if not self.state.current_file_path:
             return
 
@@ -2248,6 +2584,8 @@ class AppController(QObject):
 
     def request_batch_export(self, override_settings: bool = False, files: list[dict] | None = None) -> None:
         """Batch-exports the given files (all visible by default) using current settings, optionally applied to all."""
+        if self._batch_busy("export"):
+            return
         export_path = self._ensure_valid_export_path()
         if not export_path:
             return
@@ -2386,6 +2724,8 @@ class AppController(QObject):
         return reply == QMessageBox.StandardButton.Yes
 
     def _dispatch_preset_export(self, files: list[dict]) -> None:
+        if self._batch_busy("export"):
+            return
         if not files:
             return
 
@@ -2450,6 +2790,8 @@ class AppController(QObject):
 
     def request_contact_sheet(self) -> None:
         """Renders all visible files small and writes darkroom contact sheet(s)."""
+        if self._batch_busy("contact sheet"):
+            return
         visible_files = [self.state.uploaded_files[i] for i in self.session.asset_model.visible_actual_indices_ordered()]
         if not visible_files:
             return
@@ -2477,7 +2819,8 @@ class AppController(QObject):
         cs = self.state.config.export
         self._export_start_time = time.time()
         self._export_failures = 0
-        self._begin_batch("Contact sheet", abortable=True)
+        if self._begin_batch("contact_sheet", "Contact sheet", abortable=True) is None:
+            return
         QMetaObject.invokeMethod(
             self.export_worker,
             "run_contact_sheet",
@@ -2535,7 +2878,8 @@ class AppController(QObject):
 
         self._export_start_time = time.time()
         self._export_failures = 0
-        self._begin_batch("Exporting", abortable=True)
+        if self._begin_batch("export", "Exporting", abortable=True) is None:
+            return
         QMetaObject.invokeMethod(
             self.export_worker,
             "run_batch",
@@ -2638,11 +2982,21 @@ class AppController(QObject):
             self.state.last_metrics.update(metrics)
             self.state.last_metrics["splash"] = False
 
+        # Memoize the displayed pixels for instant navigate-back. ndarray only:
+        # GPU textures are destroyed on navigation (in the default soft-proof
+        # path the displayed buffer is already a CPU array). Stored by reference
+        # — display buffers are read-only downstream.
+        result = metrics.get("base_positive")
+        if metrics.get("memo_key") and isinstance(result, np.ndarray) and metrics.get("source_hash") == self.state.current_file_hash:
+            self._render_memo.store(
+                metrics["source_hash"],
+                metrics["memo_key"],
+                {"base_positive": result, "content_rect": metrics.get("content_rect")},
+            )
+
         if metrics.get("gpu_fallback") and not self._gpu_fallback_notified:
             self._gpu_fallback_notified = True
             self.set_status("GPU acceleration failed — using CPU", 5000)
-        else:
-            self.set_status("READY", 1000)
 
         self.image_updated.emit()
 
@@ -2663,6 +3017,8 @@ class AppController(QObject):
         """
         with self.state.metrics_lock:
             self.state.last_metrics.update(metrics)
+        if "ir_degenerate" in metrics:
+            self.state.ir_degenerate = bool(metrics["ir_degenerate"])
         self.metrics_available.emit(metrics)
 
         # Don't persist bounds from an ephemeral (splash) render or a render of a different
@@ -2691,6 +3047,10 @@ class AppController(QObject):
                     render=False,
                     record_history=False,
                 )
+                # render=False: the displayed pixels already reflect these measured
+                # bounds — move the frame's memo entry to the updated config's key
+                # so the first navigate-back after an initial render still hits.
+                self._render_memo.rekey(src or self.state.current_file_hash or "", self._render_memo_key())
 
     def _on_render_error(self, message: str) -> None:
         self.state.is_processing = self._is_rendering = False
@@ -2709,7 +3069,8 @@ class AppController(QObject):
 
     def _on_export_finished(self) -> None:
         elapsed = time.time() - self._export_start_time
-        self._end_batch()
+        owner = self._active_batch if self._active_batch in ("export", "contact_sheet") else "export"
+        self._end_batch(owner)
         self.export_finished.emit(elapsed, self._export_failures)
         self._update_thumbnail_from_state(force_readback=True)
 
@@ -2762,6 +3123,8 @@ class AppController(QObject):
         if self.thumb_thread.isRunning():
             self.thumb_thread.quit()
             self.thumb_thread.wait()
+        self._autocrop_cancel_requested = True
+        self.batch_autocrop_worker.cancel(self._autocrop_batch_token)
         if self.norm_thread.isRunning():
             self.norm_thread.quit()
             self.norm_thread.wait()
