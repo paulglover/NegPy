@@ -15,7 +15,8 @@ from negpy.services.rendering.engine import DarkroomEngine
 _POINTS = [(0, 0), (8, 8), (20, 30), (32, 32), (50, 50), (60, 10)]
 
 # Golden pixel values (ProPhoto-RGB-TRC-encoded engine output, scene-linear pipeline,
-# default config — paper_dmin off, true_black on, cast_removal_strength 0.5, sharpen 0.5).
+# default config — paper_dmin off, true_black on, cast_removal_strength 0.5; sharpen is
+# a no-op at this 64px test scale: σ = radius·64/1600 ≈ 0 degenerates the blur to identity).
 _GOLDEN = {
     "default": [
         (0.056208, 0.939594, 0.914423),

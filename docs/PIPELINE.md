@@ -161,13 +161,17 @@ This mimics what lab scanners like Frontier or Noritsu do automatically. For max
 
 2.  **Vibrance**: Selectively boosts the saturation of muted colors using a chroma mask. The mask is strongest at zero chroma and fades to zero for already vibrant colors, preventing over-saturation of sensitive areas like skin tones.
 3.  **Global Saturation**: A linear boost applied to all colors via the HSV saturation channel.
-4.  **Sharpening**: We sharpen just the Lightness channel ($L$) in LAB space using Unsharp Masking (USM). We apply a threshold to avoid amplifying noise.
+4.  **Sharpening**: We sharpen just the Lightness channel ($L$) in LAB space using Unsharp Masking (USM), with a soft noise gate, an optional edge mask, and an overshoot clamp for halo suppression. CPU and GPU convolve the *same* 1-D Gaussian taps (`gaussian_kernel_1d`, radius $\lceil 2.5\sigma \rceil$) — the GPU runs it as a separable H/V pre-pass.
 
-    $$L_{diff} = L - \text{GaussianBlur}(L, \sigma)$$
-    $$L_{final} = L + L_{diff} \cdot \text{amount} \cdot 2.5 \quad \text{if } |L_{diff}| > 2.0$$
-    *   $\sigma$: Blur radius (scale factor).
-    *   $2.5$: Hardcoded USM boosting factor.
-    *   $2.0$: Noise threshold.
+    $$L_{diff} = L - \text{sepGauss}(L, \sigma), \quad \sigma = \text{radius} \cdot \text{scale}$$
+    $$g = \text{amount} \cdot 2.5 \cdot \text{smoothstep}(1.5,\ 2.0,\ |L_{diff}|) \cdot m$$
+    $$L' = L + L_{diff} \cdot g$$
+    $$L_{final} = \text{clamp}(L',\ \min_{3\times3}(L) - 2.0,\ \max_{3\times3}(L) + 1.0)$$
+
+    *   **Radius**: blur $\sigma$ in preview pixels (scaled by the render scale factor so preview and export match).
+    *   **Masking** $m$: $\text{smoothstep}(0.5t,\ t,\ \text{box}_3(|\nabla L|) \cdot \text{scale})$ with $t = 10 \cdot \text{masking}$ — restricts sharpening to edges, protecting flat areas (sky, skin, grain). Off at 0.
+    *   Soft gate $\text{smoothstep}(1.5, 2.0)$: keeps sub-threshold noise unamplified without the old hard cutoff's speckle.
+    *   Overshoot clamp: limits the result to the local $3\times3$ range, killing halos; the light side is tighter ($+1.0$ vs $-2.0$ L*) because L*-domain USM exaggerates light halos.
 
 5.  **Glow**: Simulates lens bloom (a print-side effect) by blurring highlights and adding them back in linear light.
 
