@@ -23,7 +23,7 @@ from uuid import uuid4
 import numpy as np
 import tifffile
 
-from negpy.infrastructure.scanners.params import RegisteredScanGeometry, ScanParams
+from negpy.infrastructure.scanners.params import SANE_SAMPLE_DEPTHS, RegisteredScanGeometry, ScanParams
 from negpy.infrastructure.scanners.result import SplitIrAlignment
 from negpy.services.scanning.service import ScannerService
 from negpy.services.scanning.quality import (
@@ -139,8 +139,8 @@ class FineScanRecipe:
 def _validate_recipe_values(recipe: PreviewScanRecipe | FineScanRecipe) -> None:
     if type(recipe.dpi) is not int or recipe.dpi < 1:
         raise ValueError("scan recipe dpi must be a positive integer")
-    if type(recipe.depth) is not int or recipe.depth not in (8, 16):
-        raise ValueError("scan recipe depth must be 8 or 16")
+    if type(recipe.depth) is not int or recipe.depth not in SANE_SAMPLE_DEPTHS:
+        raise ValueError(f"scan recipe depth must be one of {SANE_SAMPLE_DEPTHS}")
     if type(recipe.samples_per_scan) is not int or recipe.samples_per_scan < 1:
         raise ValueError("scan recipe samples_per_scan must be a positive integer")
     for field in ("capture_ir", "autofocus", "auto_exposure"):
@@ -377,8 +377,8 @@ _RECIPE_KEYS = {
 def _parse_recipe(value: object, field: str, recipe_type):
     payload = _exact_keys(value, _RECIPE_KEYS, field)
     depth = _strict_int(payload["depth"], f"{field}.depth")
-    if depth not in (8, 16):
-        raise ValueError(f"{field}.depth must be 8 or 16")
+    if depth not in SANE_SAMPLE_DEPTHS:
+        raise ValueError(f"{field}.depth must be one of {SANE_SAMPLE_DEPTHS}")
     return recipe_type(
         dpi=_strict_int(payload["dpi"], f"{field}.dpi", minimum=1),
         depth=depth,

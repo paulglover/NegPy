@@ -1499,7 +1499,9 @@ def test_invalid_preview_and_fine_recipes_fail_before_transfer(tmp_path: Path) -
             device_id="coolscan3:test",
             frames=(3,),
             output_dir=tmp_path,
-            preview_params=ScanParams(dpi=400, depth=12, capture_ir=False),
+            # 15 is not a depth any scanner offers; 10/12/14 are real Coolscan
+            # depths and must not be rejected here.
+            preview_params=ScanParams(dpi=400, depth=15, capture_ir=False),
             stop=threading.Event(),
         )
 
@@ -1518,7 +1520,7 @@ def test_invalid_preview_and_fine_recipes_fail_before_transfer(tmp_path: Path) -
     with pytest.raises(ValueError, match="depth"):
         service.scan_fine(
             plan_path=tmp_path / "roll-scan.json",
-            fine_params=ScanParams(dpi=4000, depth=12, capture_ir=True),
+            fine_params=ScanParams(dpi=4000, depth=15, capture_ir=True),
             stop=threading.Event(),
         )
     assert len(scanner.calls) == calls_before_fine

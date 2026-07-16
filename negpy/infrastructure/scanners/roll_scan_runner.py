@@ -24,7 +24,7 @@ from uuid import uuid4
 import numpy as np
 import tifffile
 
-from negpy.infrastructure.scanners.params import ScanParams
+from negpy.infrastructure.scanners.params import SANE_SAMPLE_DEPTHS, ScanParams
 from negpy.services.scanning import (
     PreviewRollRegistration,
     RollRegistrationConfig,
@@ -353,10 +353,10 @@ def _print_plan(plan: RollScanPlan, *, plan_path: Path | None = None) -> None:
     print(json.dumps(_plan_summary(plan, plan_path=plan_path), indent=2))
 
 
-def _preview_params() -> ScanParams:
+def _preview_params(depth: int = 16) -> ScanParams:
     return ScanParams(
         dpi=400,
-        depth=16,
+        depth=depth,
         capture_ir=False,
         autofocus=False,
         samples_per_scan=1,
@@ -365,13 +365,21 @@ def _preview_params() -> ScanParams:
     )
 
 
-def _fine_params(dpi: int = 4000) -> ScanParams:
+def _fine_params(dpi: int = 4000, *, depth: int = 16, capture_ir: bool = True, samples_per_scan: int = 4) -> ScanParams:
+    """Archival fine-scan recipe.
+
+    The defaults are the LS-5000's: 16-bit, 4x multi-sampled, with an IR plane.
+    A Coolscan that lacks any of those must say so rather than have the request
+    fail at the device — an LS-50 scans 14-bit, single-sample, no IR (coolscan3
+    gates multi-sampling to the LS-2000/4000/5000/8000, and compiles `infrared`
+    out unless SANE_FRAME_RGBI is enabled).
+    """
     return ScanParams(
         dpi=dpi,
-        depth=16,
-        capture_ir=True,
+        depth=depth,
+        capture_ir=capture_ir,
         autofocus=True,
-        samples_per_scan=4,
+        samples_per_scan=samples_per_scan,
         auto_exposure=True,
         area=None,
     )
@@ -428,6 +436,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="earlier same-roll chunk plan whose wide previews seed roll-wide registration; repeat as needed",
     )
     prepare.add_argument("--device", help="direct coolscan3 device ID; default is fresh discovery")
+    prepare.add_argument(
+        "--depth",
+        type=int,
+        choices=SANE_SAMPLE_DEPTHS,
+        default=16,
+        help="sample depth the scanner offers (LS-5000: 16, LS-50: 14)",
+    )
     prepare.add_argument("--live", action="store_true", help=f"allow hardware I/O when {LIVE_ENV}=YES")
 
     status = subparsers.add_parser("status", help="read and summarize a saved roll plan without scanner I/O")
@@ -445,6 +460,27 @@ def _build_parser() -> argparse.ArgumentParser:
     fine.add_argument("--plan", type=Path, required=True)
     fine.add_argument("--frames", type=parse_frames, required=True, help="explicit approved exposures")
     fine.add_argument("--dpi", type=int, choices=(1000, 4000), default=4000, help="1000 dpi discriminator or 4000 dpi archival scan")
+    # The defaults are the LS-5000's archival recipe. A Coolscan that cannot
+    # honour them must say so here rather than fail at the device: an LS-50 is
+    # --depth 14 --samples 1 --no-ir.
+    fine.add_argument(
+        "--depth",
+        type=int,
+        choices=SANE_SAMPLE_DEPTHS,
+        default=16,
+        help="sample depth the scanner offers (LS-5000: 16, LS-50: 14)",
+    )
+    fine.add_argument(
+        "--samples",
+        type=int,
+        default=4,
+        help="hardware multi-sampling passes; must be 1 on a scanner without it (e.g. LS-50)",
+    )
+    fine.add_argument(
+        "--no-ir",
+        action="store_true",
+        help="skip the IR plane; required on a scanner whose SANE backend exposes no usable infrared option",
+    )
     fine.add_argument("--allow-indeterminate-smear", type=parse_frames, default=(), help="visually accepted smear-QC frames")
     fine.add_argument("--live", action="store_true", help=f"allow hardware I/O when {LIVE_ENV}=YES")
 
@@ -573,7 +609,7 @@ def main(
             service = make_service()
             device_id = args.device or _discover_coolscan_device()
             stop = threading.Event()
-            preview_params = _preview_params()
+            preview_params = _preview_params(depth=args.depth)
             calibration_previews = _load_context_previews(
                 args.context_plan,
                 device_id=device_id,
@@ -613,7 +649,12 @@ def main(
             with _stop_between_transfers(stop):
                 plan = service.scan_fine(
                     plan_path=path,
-                    fine_params=_fine_params(args.dpi),
+                    fine_params=_fine_params(
+                        args.dpi,
+                        depth=args.depth,
+                        capture_ir=not args.no_ir,
+                        samples_per_scan=args.samples,
+                    ),
                     stop=stop,
                     frames=args.frames,
                     progress=_ProgressPrinter(),

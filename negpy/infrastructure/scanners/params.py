@@ -89,6 +89,14 @@ def parse_registration_manifest(data: object, *, frame: int) -> RegisteredScanGe
     return RegisteredScanGeometry(subframe_mm=entry["subframe_mm"], br_y_device_px=entry["br_y"], frame=frame)
 
 
+# Sample depths a SANE scanner may offer. coolscan3(5) on --depth: "<n> can
+# either be 8 or the maximum number of bits supported by the scanner (10, 12,
+# or 14)". An LS-50 offers 8 and 14, an LS-5000 8 and 16. Anything deeper than
+# 8 is transferred in a 16-bit container and rescaled to fill it, so a 14-bit
+# scan still arrives full-range — see SaneBackend._sane_container_depth.
+SANE_SAMPLE_DEPTHS = (8, 10, 12, 14, 16)
+
+
 @dataclass(frozen=True)
 class ScanParams:
     dpi: int
