@@ -1528,21 +1528,16 @@ class SaneBackend:
         return devices
 
     def refresh_devices(self) -> list[ScannerDevice]:
-        """Re-initialize SANE and rescan.
+        """Clear cache and rescan.
 
-        A backend senses its film adapter once, at init: coolscan3(5) BUGS warns
-        that with no strip in the feeder "the --frame option will not appear at
-        all", and recommends restarting the frontend after swapping adapters.
-        Re-opening the device is not enough, so loading film would otherwise
-        leave frame selection greyed out until NegPy itself was restarted.
+        Enough to pick up film loaded after NegPy started, despite coolscan3(5)
+        BUGS claiming the --frame option is fixed at backend init: coolscan3
+        senses the adapter in cs3_full_inquiry(), which sane_open() calls, so
+        the re-open below rebuilds the frame option from the live strip. Do not
+        add a sane.exit()/init() cycle here — sane_exit() frees the device list
+        that open handles still point into.
         """
         self._devices_cache = None
-        if self._sane_initialized:
-            try:
-                self._sane.exit()
-            except Exception:
-                logger.warning("SANE exit failed before re-init; continuing", exc_info=True)
-            self._sane_initialized = False
         return self.list_devices()
 
     def probe_device(self, device_id: str) -> ScannerDevice | None:
