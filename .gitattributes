@@ -1,0 +1,12 @@
+# Line endings are normalised here rather than left to each machine's
+# core.autocrlf. Without this, cloning on a box configured for CRLF rewrites
+# every text file on checkout, which silently breaks shell scripts and makes
+# diffs unreadable.
+#
+# Repository content is stored as LF and checked out as LF everywhere.
+* text=auto eol=lf
+
+# Binary formats, marked explicitly so no heuristic has to guess.
+*.icc  binary
+*.png  binary
+*.ico  binary
