@@ -518,3 +518,48 @@ def test_hair_bake_token_tracks_detection_params():
     a = RetouchConfig(dust_remove=True, dust_threshold=0.5, dust_size=4)
     assert hair_bake_token(a) != hair_bake_token(RetouchConfig(dust_remove=True, dust_threshold=0.6, dust_size=4))
     assert hair_bake_token(a) == hair_bake_token(RetouchConfig(dust_remove=True, dust_threshold=0.5, dust_size=4))
+
+
+def _rebated_source(h=240, w=240):
+    """A dusty frame surrounded by clear rebate, as an uncropped camera scan arrives.
+
+    The frame carries a real density ramp (~1.4 decades) so neither spread collapses
+    onto _PROXY_MIN_SPREAD — a flat patch floors both and measures nothing.
+    """
+    img = np.full((h, w, 3), 1.0, dtype=np.float32)  # clear rebate: near-total transmittance
+    rng = np.random.default_rng(3)
+    ramp = np.linspace(0.5, 0.02, 120, dtype=np.float32)[None, :, None]
+    frame = np.repeat(np.repeat(ramp, 120, axis=0), 3, axis=2)
+    frame = (frame * (1.0 + rng.normal(0, 0.02, (120, 120, 3)))).astype(np.float32)
+    frame[60:63, 60:63] = 0.005  # dust blocks light
+    img[60:180, 60:180] = frame
+    return img
+
+
+def test_proxy_norm_roi_excludes_rebate_spread():
+    """The rebate's low-density tail must not set the scale the dust step is judged
+    against — that is what desensitizes detection on uncropped camera scans."""
+    from negpy.features.retouch.logic import _proxy_norm
+
+    img = _rebated_source()
+    _, full_spread = _proxy_norm(img)
+    _, roi_spread = _proxy_norm(img, (60, 180, 60, 180))
+    assert roi_spread < full_spread
+
+
+def test_proxy_norm_roi_ignored_when_degenerate():
+    from negpy.features.retouch.logic import _proxy_norm
+
+    img = _rebated_source()
+    assert _proxy_norm(img, (0, 2, 0, 2)) == _proxy_norm(img)
+
+
+def test_compute_dust_stats_roi_changes_normalization_only():
+    """ROI scopes the percentiles; the stat maps still cover the whole buffer."""
+    from negpy.features.retouch.logic import compute_dust_stats
+
+    img = _rebated_source()
+    full = compute_dust_stats(img, 4)
+    scoped = compute_dust_stats(img, 4, (60, 180, 60, 180))
+    assert all(a.shape == b.shape for a, b in zip(full, scoped))
+    assert not np.allclose(full[0], scoped[0])

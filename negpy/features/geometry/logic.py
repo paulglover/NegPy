@@ -1633,6 +1633,61 @@ def map_coords_to_geometry(
     return float(nx_new), float(ny_new)
 
 
+def crop_roi_in_source(
+    shape: Tuple[int, int],
+    geo: GeometryConfig,
+    distortion_k1: float = 0.0,
+    samples: int = 33,
+) -> Optional[ROI]:
+    """Source-space bounding box of the manual crop rect, or None when unset.
+
+    The rect lives in transformed space (see `get_manual_rect_coords`), so it is
+    resolved by pushing a coarse source grid forward through `map_coords_to_geometry`
+    and bounding the samples that land inside it — there is no inverse map, and a
+    fine-rotated rect has no exact axis-aligned source preimage anyway.
+
+    The box is the bound of the samples that landed *inside*, so grid quantization can
+    only inset it, never inflate it. That direction is load-bearing: callers sample
+    statistics over this region to escape the rebate, and a box padded back out to the
+    true edge re-admits the very pixels it exists to exclude.
+    """
+    if geo.manual_crop_rect is None:
+        return None
+    h, w = shape
+    x1_n, y1_n, x2_n, y2_n = geo.manual_crop_rect
+    lo_x, hi_x = min(x1_n, x2_n), max(x1_n, x2_n)
+    lo_y, hi_y = min(y1_n, y2_n), max(y1_n, y2_n)
+
+    grid = np.linspace(0.0, 1.0, samples)
+    xs: List[float] = []
+    ys: List[float] = []
+    for ny in grid:
+        for nx in grid:
+            mx, my = map_coords_to_geometry(
+                float(nx),
+                float(ny),
+                (h, w),
+                geo.rotation,
+                geo.fine_rotation,
+                geo.flip_horizontal,
+                geo.flip_vertical,
+                distortion_k1=distortion_k1,
+            )
+            if lo_x <= mx <= hi_x and lo_y <= my <= hi_y:
+                xs.append(float(nx))
+                ys.append(float(ny))
+    if not xs:
+        return None
+
+    x0 = int(min(xs) * w)
+    x1 = int(math.ceil(max(xs) * w))
+    y0 = int(min(ys) * h)
+    y1 = int(math.ceil(max(ys) * h))
+    if x1 - x0 < 2 or y1 - y0 < 2:
+        return None
+    return (y0, y1, x0, x1)
+
+
 def smooth_polyline(
     pts: List[Tuple[float, float]],
     closed: bool = True,

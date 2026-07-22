@@ -21,6 +21,7 @@ from negpy.features.process.models import ProcessMode
 from negpy.features.process.logic import linear_raw_token
 from negpy.features.exposure.models import RenderIntent
 from negpy.features.flatfield.logic import apply_flatfield, flatfield_token
+from negpy.features.geometry.logic import crop_roi_in_source
 from negpy.features.retouch.logic import (
     apply_hair_inpaint,
     apply_ir_attenuation,
@@ -113,12 +114,14 @@ class ImageProcessor:
         self._source_cache_key: Optional[tuple] = None
         self._source_cache_value: Optional[Tuple[np.ndarray, Optional[np.ndarray], str]] = None
 
-        # Source-space dust detection cache. Geometry deliberately excluded from
-        # the key (strokes are source-normalized); resolution excluded so an
-        # export reuses the exact preview-detected regions.
+        # Source-space dust detection cache. Geometry enters the key only as the
+        # normalization ROI it resolves to (strokes stay source-normalized, so a
+        # rotate or a nudged crop that lands on the same ROI still hits);
+        # resolution excluded so an export reuses the exact preview-detected regions.
         self._retouch_detect_key: Optional[tuple] = None
         self._retouch_detect_value: Optional[tuple] = None
-        # Threshold-independent stat maps — survive threshold-slider drags.
+        # Threshold-independent stat maps — survive threshold-slider drags, but not a
+        # crop change: the ROI sets the percentiles baked into every map.
         self._dust_stats_key: Optional[tuple] = None
         self._dust_stats_value: Optional[tuple] = None
         # IR ratio + gain map at detection scale, keyed on source only (survives
@@ -231,28 +234,36 @@ class ImageProcessor:
         if self._is_flat(settings) or not ret.dust_remove:
             return settings, None, []
 
+        det = _detection_downsample(img)
+        # Normalize the density proxy over the crop, not the whole frame: an uncropped
+        # camera scan carries rebate/sprockets whose low-density tail inflates the spread
+        # and desensitizes the detector (see _proxy_norm).
+        norm_roi = crop_roi_in_source(
+            det.shape[:2],
+            settings.geometry,
+            settings.flatfield.k1 if settings.flatfield.apply else 0.0,
+        )
         key = (
             source_key,
             round(float(ret.dust_threshold), 6),
             int(ret.dust_size),
             settings.process.process_mode,
+            norm_roi,
         )
         if key == self._retouch_detect_key and self._retouch_detect_value is not None:
             detected, hair_masks = self._retouch_detect_value
         else:
-            stats_key = (source_key, int(ret.dust_size))
+            stats_key = (source_key, int(ret.dust_size), norm_roi)
             if stats_key == self._dust_stats_key and self._dust_stats_value is not None:
                 stats = self._dust_stats_value
             else:
-                stats = compute_dust_stats(_detection_downsample(img), ret.dust_size)
+                stats = compute_dust_stats(det, ret.dust_size, norm_roi)
                 self._dust_stats_key = stats_key
                 self._dust_stats_value = stats
             # Ungated: the detector already confirmed the defect, and the
             # bright-only gate leaves half-healed fringe rings (halos) around
             # soft-edged specks (also, E6 dust is dark — gate would veto it).
-            synth_luma, hair_luma = detect_luma_regions(
-                _detection_downsample(img), ret.dust_threshold, ret.dust_size, gate=0.0, stats=stats
-            )
+            synth_luma, hair_luma = detect_luma_regions(det, ret.dust_threshold, ret.dust_size, gate=0.0, stats=stats)
             detected = {"luma": synth_luma}
             hair_masks = [hair_luma] if hair_luma is not None else []
             self._retouch_detect_key = key

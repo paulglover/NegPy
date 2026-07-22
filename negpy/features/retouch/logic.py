@@ -475,10 +475,23 @@ def _detect_dust_mask_jit(
     return hit_mask
 
 
-def _proxy_norm(img: ImageBuffer) -> Tuple[float, float]:
-    """(lo, spread) percentile normalization shared by the luma and per-channel proxies."""
+def _proxy_norm(img: ImageBuffer, roi: Optional[Tuple[int, int, int, int]] = None) -> Tuple[float, float]:
+    """(lo, spread) percentile normalization shared by the luma and per-channel proxies.
+
+    ``roi`` (y1, y2, x1, x2) restricts the percentiles to the cropped region while the
+    proxy itself is still built over the whole buffer. On a camera scan the frame arrives
+    uncropped — clear rebate, sprockets, slices of the neighbours — and that low-density
+    tail drags ``lo`` down and inflates the spread every dust step is then divided by,
+    so the detector goes blind in proportion to how much rebate is in shot.
+    """
     dens = -np.log10(np.clip(get_luminance(img), 1e-6, None))
-    lo, hi = np.percentile(dens, (0.5, 99.5))
+    sample = dens
+    if roi is not None:
+        y1, y2, x1, x2 = roi
+        window = dens[max(0, y1) : y2, max(0, x1) : x2]
+        if window.size >= 64:
+            sample = window
+    lo, hi = np.percentile(sample, (0.5, 99.5))
     return float(lo), max(float(hi - lo), _PROXY_MIN_SPREAD)
 
 
@@ -710,11 +723,12 @@ def _finalize_strokes(
     return strokes
 
 
-def compute_dust_stats(img: ImageBuffer, dust_size: int) -> Tuple[np.ndarray, ...]:
+def compute_dust_stats(img: ImageBuffer, dust_size: int, roi: Optional[Tuple[int, int, int, int]] = None) -> Tuple[np.ndarray, ...]:
     """Threshold-independent detection stat maps (proxy + blur windows + per-channel
     proxy) — the expensive ~2/3 of a detection pass, cacheable across threshold
-    changes. The 5th element is the RGB density proxy used to score clone sources."""
-    lo, spread = _proxy_norm(img)
+    changes. The 5th element is the RGB density proxy used to score clone sources.
+    ``roi`` scopes only the percentile normalization (see `_proxy_norm`)."""
+    lo, spread = _proxy_norm(img, roi)
     dens = -np.log10(np.clip(get_luminance(img), 1e-6, None))
     proxy = np.clip((dens - lo) / spread, 0.0, 1.0).astype(np.float32)
     proxy_rgb = _detection_proxy_rgb(img, lo, spread)
@@ -740,12 +754,15 @@ def detect_luma_regions(
     gate: float = 1.0,
     max_n: int = 512,
     stats: Optional[Tuple[np.ndarray, ...]] = None,
+    roi: Optional[Tuple[int, int, int, int]] = None,
 ) -> Tuple[List[Tuple], Optional[np.ndarray]]:
     """Statistical dust detection on the linear source → ``(strokes, hair_mask)``:
     compact specks become membrane strokes, strong hairs a detection-scale mask
-    for structure-following inpaint."""
+    for structure-following inpaint. ``roi`` scopes the percentile normalization
+    only — detection still runs over the whole buffer (ignored when ``stats`` is
+    supplied, which already carries its own normalization)."""
     if stats is None:
-        stats = compute_dust_stats(img, dust_size)
+        stats = compute_dust_stats(img, dust_size, roi)
     proxy, mean, std, w_std = stats[:4]
     hit = _detect_dust_mask_jit(proxy, mean, std, w_std, float(dust_threshold))
     if not np.any(hit):

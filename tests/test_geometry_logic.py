@@ -4,6 +4,7 @@ import pytest
 from negpy.features.geometry.logic import (
     _closest_standard_ratio,
     detect_closest_aspect_ratio,
+    crop_roi_in_source,
     get_autocrop_coords,
     get_manual_crop_coords,
     get_manual_rect_coords,
@@ -1155,3 +1156,31 @@ def test_canonical_crop_ratio_maps_portrait_forms_to_the_picker_entry():
 def test_canonical_crop_ratio_passes_through_unrecognized_values():
     assert canonical_crop_ratio("Free") == "Free"
     assert canonical_crop_ratio("3:2") == "3:2"
+
+
+def test_crop_roi_in_source_none_without_rect():
+    assert crop_roi_in_source((100, 200), GeometryConfig()) is None
+
+
+def test_crop_roi_in_source_insets_never_inflates():
+    """Grid quantization must only shrink the box — a box padded back out to the
+    true crop edge re-admits the rebate the caller is sampling around."""
+    geo = GeometryConfig(manual_crop_rect=(0.25, 0.25, 0.75, 0.75))
+    y0, y1, x0, x1 = crop_roi_in_source((400, 400), geo)
+    assert 100 <= y0 and y1 <= 300
+    assert 100 <= x0 and x1 <= 300
+
+
+def test_crop_roi_in_source_inverts_flip():
+    geo = GeometryConfig(flip_horizontal=True, manual_crop_rect=(0.0, 0.0, 0.25, 1.0))
+    _, _, x0, x1 = crop_roi_in_source((100, 400), geo)
+    assert x0 >= 290 and x1 == 400  # left quarter of the flipped view = right quarter of source
+
+
+def test_crop_roi_in_source_inverts_rotation():
+    """90° maps (px, py) -> (py, w - px), so the rotated view's top band is the
+    source's right edge — the band must come back rotated, not axis-preserved."""
+    geo = GeometryConfig(rotation=1, manual_crop_rect=(0.0, 0.0, 1.0, 0.25))
+    y0, y1, x0, x1 = crop_roi_in_source((200, 400), geo)
+    assert (y0, y1) == (0, 200)
+    assert x0 >= 290 and x1 == 400
