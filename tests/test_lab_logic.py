@@ -136,6 +136,47 @@ class TestLabLogic(unittest.TestCase):
         )
         self.assertGreater(float(np.abs(l_masked[edge] - l_in[edge]).max()), 0.5)
 
+    def test_sharpen_radius_is_native_pixels(self) -> None:
+        """The USM band must be pinned to the buffer's own pixel grid: scale_factor
+        may not touch the kernel. Regression — scaling σ by it turned radius 1.0
+        into ~4px at export scale, enhancing a low-frequency band (wide rims, no
+        acutance) instead of fine detail. scale_factor only normalises the mask,
+        so with masking=0 the result must be scale-invariant.
+        """
+        rng = np.random.default_rng(11)
+        img = np.zeros((64, 64, 3), dtype=np.float32)
+        img[:, 32:] = 0.6
+        img = np.clip(img + rng.normal(0, 0.01, img.shape), 0.0, 1.0).astype(np.float32)
+
+        preview = apply_output_sharpening(img, amount=0.5, scale_factor=1.0, radius=1.0)
+        export = apply_output_sharpening(img, amount=0.5, scale_factor=4.0, radius=1.0)
+        np.testing.assert_allclose(export, preview, atol=1e-6)
+
+        rl_preview = apply_rl_sharpening(img, amount=0.5, scale_factor=1.0, radius=1.0)
+        rl_export = apply_rl_sharpening(img, amount=0.5, scale_factor=4.0, radius=1.0)
+        np.testing.assert_allclose(rl_export, rl_preview, atol=1e-6)
+
+    def test_sharpen_lifts_soft_medium_contrast_detail(self) -> None:
+        """The gate must pass medium-contrast soft detail once the radius is matched
+        to the blur. A 2px-soft, ~16 L* edge at radius 2 measured 1.00x peak slope
+        under the old 1.5/2.0 gate — gated out entirely, leaving only grain and hard
+        edges to sharpen.
+
+        Peak slope, not mean: over a window containing the whole transition the mean
+        gradient is fixed by the endpoints, so sharpening redistributes it invisibly.
+        """
+        img = np.full((48, 96, 3), 0.18, dtype=np.float32)
+        img[:, 48:] = 0.35
+        img = cv2.GaussianBlur(img, (0, 0), 2.0, borderType=cv2.BORDER_REPLICATE)
+
+        res = apply_output_sharpening(img, amount=0.5, scale_factor=1.0, radius=2.0)
+
+        l_in = rgb_to_lab_working(img)[..., 0]
+        l_out = rgb_to_lab_working(res.astype(np.float32))[..., 0]
+        slope_in = float(np.abs(np.diff(l_in, axis=1))[20].max())
+        slope_out = float(np.abs(np.diff(l_out, axis=1))[20].max())
+        self.assertGreater(slope_out, slope_in * 1.15)
+
     def test_rl_iterations_bounds(self) -> None:
         """Deterministic iteration count from radius, clamped to [5, 20]."""
         self.assertEqual(rl_iterations(0.5), 5)

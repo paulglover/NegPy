@@ -23,8 +23,8 @@ struct LabUniforms {
 @group(0) @binding(3) var sharpen_tex: texture_2d<f32>;
 
 // Sharpen constants — mirrored from features/lab/logic.py.
-const SHARPEN_GATE_LO = 1.5;
-const SHARPEN_GATE_HI = 2.0;
+const SHARPEN_GATE_LO = 0.5;
+const SHARPEN_GATE_HI = 1.0;
 const SHARPEN_OVERSHOOT_LIGHT = 1.0;
 const SHARPEN_OVERSHOOT_DARK = 2.0;
 const SHARPEN_MASK_T_HI = 10.0;

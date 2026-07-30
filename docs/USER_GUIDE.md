@@ -298,8 +298,10 @@ Mimics what a lab scanner (Frontier/Noritsu) does automatically. Colour controls
 
 *   **Method**: *Unsharp Mask* (boosts edge contrast) or *Deconvolution* (Richardson–Lucy — reverses the scanner's optical blur; set Radius to the scan's blur width).
 *   **Sharpening** (0.0–1.0): amount, on the L (lightness) channel so there are no colour halos.
-*   **Radius** (0.5–3.0 px): blur width — small for fine grain, larger for soft scans. Scaled to render size so preview matches export.
-*   **Masking** (0.0–1.0): restrict sharpening to edges, protecting flat areas (sky, skin, grain).
+*   **Radius** (0.5–3.0 px): blur width, in real output pixels. **Match it to the softness you are correcting** — this matters more than the amount. A radius of 1.0 barely touches detail that is 2 px soft, which is typical of a film scan; such scans want roughly 2.0. Too large is what produces wide bright/dark rims without any real crispness.
+*   **Masking** (0.0–1.0): restrict sharpening to edges, protecting flat areas (sky, skin, grain). At these radii it holds back grain and edges by similar amounts, so treat it as an overall brake rather than a way to sharpen edges only.
+
+> **Judging sharpening:** radius is in output pixels, so the fit-view preview *overstates* it — the detail being sharpened is finer than the preview can show. Turn on **HQ** or use the **grain focuser loupe** (`Shift+L`) to see what you will actually get. This is the same reason other raw converters tell you to assess sharpening at 100%.
 
 **Detail:**
 

@@ -188,22 +188,24 @@ This mimics what lab scanners like Frontier or Noritsu do automatically. For max
 1.  **Chroma Denoise**: Applies a Gaussian filter to the A and B channels in LAB space. This reduces color noise and digital "chroma speckle" while leaving the L-channel (and its film grain) completely untouched.
 
 2.  **Global Saturation**: A linear chroma scale ($a^{\ast}/b^{\ast}$) in CIELAB — lightness-preserving, unlike HSV S-scaling which darkens already-saturated colours when S clips. Flat and post-decode, and independent of the print curve: colour that should respond to the paper is §3's job (Dye Separation).
-3.  **Sharpening**: A **Method** selector picks Unsharp Mask or Deconvolution; both share the Amount/Radius/Masking controls and the same $\text{radius} \cdot \text{scale factor}$ Gaussian taps from `gaussian_kernel_1d` (uploaded to the `sharpen_k` storage buffer, convolved identically on CPU `cv2.sepFilter2D` and the separable WGSL passes), so CPU and GPU match bit-for-bit.
+3.  **Sharpening**: A **Method** selector picks Unsharp Mask or Deconvolution; both share the Amount/Radius/Masking controls and the same Gaussian taps from `gaussian_kernel_1d` (uploaded to the `sharpen_k` storage buffer, convolved identically on CPU `cv2.sepFilter2D` and the separable WGSL passes), so CPU and GPU match bit-for-bit.
+
+    **Radius is in native buffer pixels and does *not* track the scale factor.** This is capture sharpening: the band it enhances has to stay pinned to the output's own pixel grid. Scaling $\sigma$ by the scale factor (as this did before) turns a 1 px radius into $\approx 4$ px at export on a 6000 px scan, which enhances a low-frequency band — measured band width went 7 px → 15 px and rim amplitude $\pm 2.5 \to \pm 7\ L^{\ast}$: wide rims, no acutance. The consequence is that a fit-view preview *overstates* sharpening, because the band being enhanced sits above the preview's Nyquist; judge sharpening in HQ or under the grain loupe. The scale factor still normalises the edge mask, so Masking means the same thing at any resolution.
 
     **Unsharp Mask** — on the Lightness channel ($L$) in LAB space, with halo suppression (`lab_sharpen_h/v.wgsl`):
 
-    $$L_{diff} = L - \text{blur}(L, \sigma), \qquad \sigma = \text{radius} \cdot \text{scale factor}$$
-    $$\text{gain} = \text{amount} \cdot 2.5 \cdot \text{smoothstep}(1.5, 2.0, |L_{diff}|) \cdot m$$
+    $$L_{diff} = L - \text{blur}(L, \sigma), \qquad \sigma = \text{radius}$$
+    $$\text{gain} = \text{amount} \cdot 2.5 \cdot \text{smoothstep}(0.5, 1.0, |L_{diff}|) \cdot m$$
     $$L_{final} = \text{clamp}\big(L + L_{diff}\cdot\text{gain},\; L_{min}-2,\; L_{max}+1\big)$$
-    *   **Radius** (px): blur $\sigma$, scaled to the render size so preview and export match.
-    *   **Masking** ($m$): edge mask from the boxed $|\nabla L|$, $\text{smoothstep}(0.5t, t, |\nabla L|)$ with $t = 10\cdot\text{masking}$ — protects flat areas (sky, skin, grain); off at 0.
-    *   Smoothstep noise gate over $[1.5, 2.0]$ replaces a hard threshold. Overshoot clamp to the local $3\times3$ range ($L_{min}, L_{max}$) kills halos, tighter above (+1) than below (−2) because $L^{\ast}$-domain USM exaggerates light halos.
+    *   **Radius** (px): blur $\sigma$, in native buffer pixels. It must match the blur being corrected — a radius-1 USM barely responds to 2 px-soft detail whatever the gate, so soft scans need radius $\approx 2$.
+    *   **Masking** ($m$): edge mask from the boxed $|\nabla L|$, $\text{smoothstep}(0.5t, t, |\nabla L| \cdot \text{scale factor})$ with $t = 10\cdot\text{masking}$ — protects flat areas (sky, skin, grain); off at 0. Note it attenuates edges and grain roughly alike at these radii, so it reads more as an overall brake than a selective mask.
+    *   Smoothstep noise gate over $[0.5, 1.0]$ replaces a hard threshold. The gate only bites once the radius is matched to the blur: at radius 2 on a 2 px-soft, 16 $L^{\ast}$ edge the previous $[1.5, 2.0]$ gate measured $1.00\times$ peak slope where $[0.5, 1.0]$ gives $1.36\times$ — it was gating out medium-contrast detail and leaving only grain and hard edges. Overshoot clamp to the local $3\times3$ range ($L_{min}, L_{max}$) kills halos, tighter above (+1) than below (−2) because $L^{\ast}$-domain USM exaggerates light halos.
 
     **Deconvolution** — Richardson-Lucy on linear luminance $Y$ (Gaussian PSF), reversing the scanner's optical blur (`rl_*.wgsl`). Runs on $Y$, not $L^{\ast}$: optical blur is physical, so the model must live in linear light.
 
     $$\hat{o}_{n+1} = \hat{o}_n \cdot \left(K \otimes \frac{o}{\max(K \otimes \hat{o}_n,\ \epsilon)}\right), \qquad \hat{o}_0 = o = Y$$
 
-    Iterations are fixed by radius, $\text{clamp}(\text{round}(10\cdot\text{radius}), 5, 20)$ — a function of the *user* radius, never the scaled $\sigma$, so preview and export run identical counts (no per-pixel early stop, no damping; the edge mask alone governs grain, matching RawTherapee). The result is applied as an RGB ratio (chroma-preserving), gated by the same $L^{\ast}$ edge mask $m$:
+    Iterations are fixed by radius, $\text{clamp}(\text{round}(10\cdot\text{radius}), 5, 20)$, so preview and export run identical counts (no per-pixel early stop, no damping; the edge mask alone governs grain, matching RawTherapee). The result is applied as an RGB ratio (chroma-preserving), gated by the same $L^{\ast}$ edge mask $m$:
 
     $$\mathrm{RGB}_{out} = \mathrm{clamp}\left(\mathrm{RGB} \cdot \max\left(1 + \left(\frac{\hat{o}_N}{\max(o,\epsilon)} - 1\right) \cdot \mathrm{amount} \cdot m,\ 0\right),\ 0,\ 1\right)$$
 

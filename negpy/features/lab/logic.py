@@ -76,8 +76,13 @@ def apply_clahe(img: ImageBuffer, strength: float) -> ImageBuffer:
 
 
 # Sharpen constants — mirrored as WGSL consts in shaders/lab.wgsl.
-SHARPEN_GATE_LO = 1.5
-SHARPEN_GATE_HI = 2.0
+# The gate is in L* units of the local USM difference, and only bites once the
+# radius is matched to the blur (a radius-1 USM barely responds to 2px-soft detail
+# at all, whatever the gate). At radius 2 on a 2px-soft edge the old 1.5/2.0 gave
+# 1.00x peak slope on a 16 L* step where 0.5/1.0 gives 1.36x — it was gating out
+# medium-contrast detail and leaving only grain and hard edges.
+SHARPEN_GATE_LO = 0.5
+SHARPEN_GATE_HI = 1.0
 # L*-domain USM exaggerates light halos, so overshoot above the local max is
 # clamped tighter than undershoot below the local min.
 SHARPEN_OVERSHOOT_LIGHT = 1.0
@@ -143,6 +148,14 @@ def apply_output_sharpening(
     L-channel unsharp mask; mirrors lab_sharpen_h/v.wgsl + the lab.wgsl sharpen
     block. Soft-gated USM with an overshoot clamp to the local 3x3 range (halo
     suppression) and an optional edge mask (boxed |∇L|) protecting flat areas.
+
+    `radius` is in native buffer pixels and deliberately does *not* track
+    scale_factor: this is capture sharpening, so the band it enhances must stay
+    pinned to the output's own pixel grid. Scaling it (as this did before) turns a
+    1px radius into ~4px at export, which enhances a low-frequency band — wide
+    rims, no acutance. The consequence is that a fit-view preview overstates
+    sharpening; judge it in HQ or under the grain loupe. `scale_factor` still
+    normalises the edge mask, so Masking means the same thing at any resolution.
     """
     if amount <= 0:
         return img
@@ -150,7 +163,7 @@ def apply_output_sharpening(
     lab = rgb_to_lab_working(img.astype(np.float32))
     l_chan, a, b = cv2.split(lab)
 
-    k = gaussian_kernel_1d(radius * scale_factor)
+    k = gaussian_kernel_1d(radius)
     l_blur = cv2.sepFilter2D(l_chan, -1, k, k, borderType=cv2.BORDER_REFLECT_101)
 
     diff = l_chan - l_blur
@@ -185,6 +198,10 @@ def apply_rl_sharpening(
     as an RGB ratio so chroma is preserved. Mirrors rl_*.wgsl. Iterations are
     fixed by radius (rl_iterations); no per-pixel early stop or damping — the
     edge mask governs grain, matching RawTherapee's shipped configuration.
+
+    `radius` is the PSF width in native buffer pixels — see apply_output_sharpening
+    on why it must not track scale_factor. It matters more here: the PSF models the
+    scanner's optical blur, which is a fixed number of sensor pixels.
     """
     if amount <= 0:
         return img
@@ -196,7 +213,7 @@ def apply_rl_sharpening(
         + np.maximum(rgb[..., 2], 0.0) * np.float32(LUM_B)
     ).astype(np.float32)
 
-    k = gaussian_kernel_1d(radius * scale_factor)
+    k = gaussian_kernel_1d(radius)
     est = obs.copy()
     for _ in range(rl_iterations(radius)):
         blurred = cv2.sepFilter2D(est, -1, k, k, borderType=cv2.BORDER_REFLECT_101)
